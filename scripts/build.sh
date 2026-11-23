@@ -2,7 +2,7 @@
 
 # Configuration
 SKETCH="."
-BOARD="esp32:esp32:esp32:PartitionScheme=min_spiffs"
+BOARD="esp32:esp32:adafruit_feather_esp32s3_nopsram:PartitionScheme=default_8MB,USBMode=hwcdc,CDCOnBoot=cdc"
 BUILD_DIR="./build"
 LIB_PATH="/run/media/eric/windu/Users/eric/Dropbox/make/arduino/libraries"
 

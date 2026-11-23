@@ -17,8 +17,10 @@
 #include <TimeLib.h>              // https://github.com/PaulStoffregen/Time, used to process OWM Forecast
 #include <TFT_eSPI.h>             // https://github.com/Bodmer/TFT_eSPI
 // CYD JC2432W328 -> CST820 capacitive touchscreen controller
-#include <CST820.h>               // https://github.com/ericklein/CST820_Arduino_Library
-#include <CST820_Helper.h>        // https://github.com/ericklein/CST820_Arduino_Library
+// #include <CST820.h>               // https://github.com/ericklein/CST820_Arduino_Library
+// #include <CST820_Helper.h>        // https://github.com/ericklein/CST820_Arduino_Library
+// v2 hardware FT6206 capacitive touchscreen controller
+#include <Adafruit_FT6206.h>
 #include <Adafruit_NeoPixel.h>    // https://github.com/adafruit/adafruit_neopixel
 #include <ArduinoJson.h>          // https://github.com/bblanchon/ArduinoJson, used by OWM retrieval routines
 
@@ -27,9 +29,9 @@
 #include "ui/fonts/Roboto_Regular_24.h"
 #include "ui/fonts/Roboto_Regular_36.h"
 
-// CYD JC2432W328 i2c setup
-TwoWire TouchWire(0);
-TwoWire SensorWire(1);
+// // CYD JC2432W328 i2c setup
+// TwoWire TouchWire(0);
+// TwoWire SensorWire(1);
 
 // Instantiate LED strips
 Adafruit_NeoPixel pixels(ledStripPixelCount, pinLEDStripOne, NEO_GRB + NEO_KHZ800);
@@ -104,8 +106,11 @@ extern void screenForecast();
 extern void screenHelperAlert( const String &messageText, uint16_t fgColor, uint16_t bgColor, uint16_t borderColor);
 
 // CYD JC2432W328 -> CST820 capacitive touchscreen
-CST820 touchscreen(pinTouchSDA, pinTouchSCL, pinTouchRST, pinTouchIRQ);
-CST820Helper touchHelper(touchscreen);
+// CST820 touchscreen(pinTouchSDA, pinTouchSCL, pinTouchRST, pinTouchIRQ);
+// CST820Helper touchHelper(touchscreen);
+
+// FT6206 uses hardware I2C (SCL/SDA)
+Adafruit_FT6206 touchscreen = Adafruit_FT6206();
 
 #ifdef THINGSPEAK
   extern bool post_thingspeak(float pm25, float co2, float temperatureF, float humidity, 
@@ -182,15 +187,20 @@ void setup() {
   screenHelperAlert("Initializing",TFT_WHITE,TFT_BLACK,TFT_BLUE);
   display.unloadFont();
 
-  TouchWire.begin(pinTouchSDA, pinTouchSCL);
-  SensorWire.begin(pinSensorSDA, pinSensorSCL);
+  // TouchWire.begin(pinTouchSDA, pinTouchSCL);
+  // SensorWire.begin(pinSensorSDA, pinSensorSCL);
+
   // CST820
-  touchscreen.begin(&TouchWire);
+  // touchscreen.begin(&TouchWire);
+
+  if (!touchscreen.begin(40)) { 
+    Serial.println("Unable to start touchscreen.");
+  } 
 
   // initialize GPIO
   pinMode(pinButton, INPUT_PULLUP);
 
-  ledcAttach(pinAudio, audioFrequency, audioResolution);
+  // ledcAttach(pinAudio, audioFrequency, audioResolution);
 
   // get configuration data before calling sensorSEN6xInit() to load altitude value
   if(!nvconfigRead()) {
@@ -245,14 +255,81 @@ void loop() {
   }
 
   // is there user input to process?
-  bool touchEvent = false;
+  bool touchEvent = false; // One accepted UI action in this loop iteration.
+  // Accept one action per press. Re-arm only after 75 ms of observed release,
+  // so a brief touch dropout cannot turn a held finger into another tap.
+  // Static state persists between loop iterations.
+  static bool touchLatched = false; // True after this press has triggered its action.
+  static bool touchReleasePending = false; // True while waiting for a stable release.
+  static uint32_t touchReleaseStartMS = 0; // Time of the first no-touch sample.
+  constexpr uint32_t kTouchReleaseDebounceMS = 75;
 
   // CYD JC2432W328 -> CST820
-  CST820TouchEvent ev = touchHelper.poll(display.width(), display.height(), screenRotation);
-  if (ev.valid) {
-    calibratedX = ev.end.x;
-    calibratedY = ev.end.y;
-    touchEvent = true;
+  // CST820TouchEvent ev = touchHelper.poll(display.width(), display.height(), screenRotation);
+  // if (ev.valid) {
+  //   calibratedX = ev.end.x;
+  //   calibratedY = ev.end.y;
+  //   touchEvent = true;
+  // }
+
+  // climatron v2
+  const bool touchDetected = touchscreen.touched() > 0;
+  if (touchDetected)
+  {   
+    TS_Point p = touchscreen.getPoint();
+    // This library sets z to 1 for contact or 0 for no contact; it carries no pressure value.
+    // A finger may lift between touched() and getPoint(); z == 0 means released.
+    // Reject invalid coordinates instead of clamping them into edge button presses.
+    // FT6206 reports fixed portrait coordinates regardless of LCD rotation.
+    if (p.z > 0 && p.x >= 0 && p.x < 240 && p.y >= 0 && p.y < 320) {
+      const int16_t rawX = p.x;
+      const int16_t rawY = p.y;
+      // On the #2090, raw (0, 0) is opposite the LCD's rotation-0 origin.
+      // Match the ILI9341's four standard rotations, including landscape axis swaps.
+      touchEvent = true;
+      switch (display.getRotation()) {
+        case 0: // Portrait, 240 x 320: invert both raw axes.
+          calibratedX = 239 - rawX;
+          calibratedY = 319 - rawY;
+          break;
+        case 1: // Landscape, 320 x 240: swap axes and invert raw Y.
+          calibratedX = 319 - rawY;
+          calibratedY = rawX;
+          break;
+        case 2: // Portrait, 240 x 320: raw coordinates match the LCD.
+          calibratedX = rawX;
+          calibratedY = rawY;
+          break;
+        case 3: // Climatron landscape, 320 x 240: swap axes and invert raw X.
+          calibratedX = rawY;
+          calibratedY = 239 - rawX;
+          break;
+        default: // Ignore unsupported mirrored rotations rather than using stale coordinates.
+          touchEvent = false;
+          break;
+      }
+    }
+  }
+
+  if (touchDetected) {
+    // Contact returned: cancel any release countdown, including a brief dropout.
+    touchReleasePending = false;
+    // Keep the first valid event immediately; suppress repeats from a held finger.
+    touchEvent = touchEvent && !touchLatched;
+    if (touchEvent) {
+      touchLatched = true;
+    }
+  } else if (touchLatched) {
+    if (!touchReleasePending) {
+      // Start timing on the first observed release without blocking the loop.
+      touchReleaseStartMS = millis();
+      touchReleasePending = true;
+    } else if (millis() - touchReleaseStartMS >= kTouchReleaseDebounceMS) {
+      // No contact has returned for 75 ms: allow the next press to trigger an action.
+      // Unsigned elapsed-time subtraction also handles millis() rollover.
+      touchLatched = false;
+      touchReleasePending = false;
+    }
   }
 
   if (touchEvent) {
@@ -1660,7 +1737,10 @@ bool sensorSEN6xInit()
       static int16_t error;
 
       // CYD JC2432W328
-      airQualitySensor.begin(SensorWire, SEN66_I2C_ADDR_6B); // DJB-TODO
+      // airQualitySensor.begin(SensorWire, SEN66_I2C_ADDR_6B); // DJB-TODO
+
+      // Climatron v2
+      airQualitySensor.begin(Wire, SEN66_I2C_ADDR_6B); // Shared I2C bus with the FT6206 touchscreen.
 
       error = airQualitySensor.deviceReset();
       if (error != 0) {
@@ -2230,7 +2310,7 @@ void alertInitiate(uint16_t durationMS, bool screenAlert, bool soundAlert,
   }
   if (soundAlert) {
     alertSound = true;
-    ledcWriteTone(pinAudio, audioFrequency);
+    // ledcWriteTone(pinAudio, audioFrequency);
   }
   if (ledAlert) {
     alertLED = true;
@@ -2254,7 +2334,7 @@ void alertHandle() {
         alertLED = false;
       }
       if (alertSound) {
-        ledcWriteTone(pinAudio, 0);
+        // ledcWriteTone(pinAudio, 0);
         alertSound = false;
       }
       alertLengthMS = 0;

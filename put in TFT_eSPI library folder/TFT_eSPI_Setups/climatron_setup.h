@@ -21,7 +21,22 @@
 #define SMOOTH_FONT
 
 // Climatron display hardware configuration
-#define JC2432W328_2P8_240x320_ST7789
+#if defined(ARDUINO_ADAFRUIT_FEATHER_ESP32S3_NOPSRAM)
+  #define ILI9341_DRIVER
+  #define TFT_MISO 37
+  #define TFT_MOSI 35
+  #define TFT_SCLK 36
+  #define TFT_CS 5
+  #define TFT_DC 6
+  #define TFT_RST 9
+  #define TFT_BL 17
+  // Select SPI2 explicitly for TFT_eSPI's S3 register access with Arduino core 3.x.
+  #define USE_FSPI_PORT
+  #define SPI_FREQUENCY 40000000
+  #define SPI_READ_FREQUENCY 16000000
+#else
+  #define JC2432W328_2P8_240x320_ST7789
+#endif
 
 // alternate Climatron boards not in usee
 //#define FNK0086A_2P8_240x320_ST7789 

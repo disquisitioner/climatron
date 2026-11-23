@@ -13,14 +13,14 @@
 // #define MQTT     // log sensor data to MQTT broker
 // #define HASSIO_MQTT  // Enables MQTT output to Home Assistant that has MQTT integration enabled
 // #define INFLUX // Log data to InfluxDB server
-// #define THINGSPEAK  // Log data to ThingSpeak
+#define THINGSPEAK  // Log data to ThingSpeak
 
 // Configuration Step 3: Set debug message mode
 // Modes
 // 0 = OFF
 // 1 = summary
 // 2 = verbose
-#define DEBUG 0
+#define DEBUG 2
 
 // Configuration Step 4: Set hardware simulation mode
 // Modes
@@ -84,6 +84,8 @@ constexpr uint32_t timeStartPortalHoldMS = 5000;  // long-press duration to star
 constexpr uint32_t timeDeviceResetHoldMS = 10000; // Long-press duration to wipe config
 
 constexpr uint32_t timeScreenSaverStartMS = 300000; // switch to screen saver if no input after this period
+
+constexpr uint32_t kTouchReleaseDebounceMS = 75;
 
 // Sampling and reporting intervals
 
@@ -176,14 +178,14 @@ constexpr uint8_t kSensorNOxVariability = 5;
 // Physical hardware configuration values
 const String hardwareDeviceType = "Climatron";
 constexpr uint8_t pinButton = 0; // boot button on most ESP32 boards
-constexpr uint8_t pinSensorSDA = 22;
-constexpr uint8_t pinSensorSCL = 21;
-constexpr uint8_t pinTouchSDA = 33;
-constexpr uint8_t pinTouchSCL = 32;
-constexpr uint8_t pinTouchRST = 25;
-constexpr int8_t pinTouchIRQ = -1;
-constexpr uint8_t pinLEDStripOne = 4;
+// constexpr uint8_t pinSensorSDA = 22;
+// constexpr uint8_t pinSensorSCL = 21;
+// constexpr uint8_t pinTouchSDA = 33;
+// constexpr uint8_t pinTouchSCL = 32;
+// constexpr uint8_t pinTouchRST = 25;
+// constexpr int8_t pinTouchIRQ = -1;
+constexpr uint8_t pinLEDStripOne = 18;
 constexpr uint8_t ledStripPixelCount = 3; // number of LEDs on each strip
-constexpr int8_t pinAudio = 26;
-constexpr uint32_t audioFrequency = 1000; // Hz
-constexpr uint8_t  audioResolution = 8;    // bit
+// constexpr int8_t pinAudio = 26;
+// constexpr uint32_t audioFrequency = 1000; // Hz
+// constexpr uint8_t  audioResolution = 8;    // bit
