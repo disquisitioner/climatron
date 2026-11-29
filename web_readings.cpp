@@ -258,7 +258,7 @@ load();setInterval(load,15000);
     // Keep the radio awake so incoming page requests are answered promptly on a weak signal
     WiFi.setSleep(false);
 
-    if (MDNS.begin(webReadingsHostname)) {
+    if (MDNS.begin(endpointPath.deviceID.c_str())) {  // DJB: Use device ID string for hostname (not webReadingsHostname)
       MDNS.addService("http", "tcp", webReadingsPort);
     }
     else {
@@ -273,7 +273,9 @@ load();setInterval(load,15000);
     webReadingsServer.onNotFound([]() { webReadingsServer.send(404, "text/plain", "Not found"); });
     webReadingsServer.begin();
     webReadingsRunning = true;
-    debugMessage(String("Readings web page at http://") + webReadingsHostname + ".local or http://" + WiFi.localIP().toString(), 1);
+    // debugMessage(String("Readings web page at http://") + webReadingsHostname + ".local or http://" + WiFi.localIP().toString(), 1);
+    debugMessage(String("Readings web page at http://") + endpointPath.deviceID.c_str() + ".local or http://" + WiFi.localIP().toString(), 1);
+
   }
 
   void webReadingsPingEnd(esp_ping_handle_t handle, void* args)
