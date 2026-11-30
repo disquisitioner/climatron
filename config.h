@@ -19,7 +19,7 @@
 // 0 = OFF
 // 1 = summary
 // 2 = verbose
-#define DEBUG 0
+#define DEBUG 1
 
 // Configuration Step 4: Set hardware simulation mode
 // Modes
@@ -60,6 +60,10 @@ constexpr uint8_t screenRotation = 3; // CYD 2.8; horizontal orientation with US
 // brightness maximum and minimum levels (0-255)
 constexpr uint8_t screenBLMax = 255;
 constexpr uint8_t screenBLLow  = 52;   // 255 * 0.20
+
+// QR Code information for screen display
+constexpr uint8_t kQRCodeScaling = 4; // each QR code module (black or white square) occupies kQRCodeScaling x kQRCodeScaling pixels
+constexpr uint8_t kQRCodeVersion = 4; // maximum QR version; version 4 is 33 modules per side
 
 // warnings
 const String kWarningLabel[4]={"Good", "Fair", "Poor", "Bad"};

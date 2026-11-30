@@ -1,24 +1,26 @@
 #!/usr/bin/env bash
-# Keep this script and its descriptor helper in a direct child folder of the sketch.
+# Build from <sketch>/scripts, independent of the caller's working directory.
 # Usage: ./scripts/build_discovery.sh --version 1.2.3 [--application-name Climatron]
-#        [--build-root /path/to/builds]
+#        [--build-root /path/to/builds] [--libraries /path/to/libraries]
 set -euo pipefail
 export LC_ALL=C
 usage() {
-    printf '%s\n' 'Usage: build_discovery.sh --version VERSION [--application-name NAME] [--build-root DIR]'
+    printf '%s\n' 'Usage: build_discovery.sh --version VERSION [--application-name NAME] [--build-root DIR] [--libraries DIR]'
 }
 die() { printf 'Error: %s\n' "$*" >&2; exit 1; }
 VERSION=''
 APPLICATION_NAME='Climatron'
 BUILD_ROOT="${BUILD_ROOT:-${HOME:?HOME must be set}/arduinobuild}"
+LIB_PATH="${LIB_PATH:-/run/media/eric/windu/Users/eric/Dropbox/make/arduino/libraries}"
 while (($#)); do
     case "$1" in
-        --version|--application-name|--build-root)
+        --version|--application-name|--build-root|--libraries)
             (($# >= 2)) || die "Missing value for $1"
             case "$1" in
                 --version) VERSION=$2 ;;
                 --application-name) APPLICATION_NAME=$2 ;;
                 --build-root) BUILD_ROOT=$2 ;;
+                --libraries) LIB_PATH=$2 ;;
             esac
             shift 2 ;;
         -h|--help) usage; exit 0 ;;
@@ -32,9 +34,8 @@ command -v python3 >/dev/null || die 'Python 3 is required.'
 SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 SKETCH_PATH=$(cd -- "$SCRIPT_DIR/.." && pwd -P)
 SKETCH_NAME=${SKETCH_PATH##*/}
-[[ -f "$SKETCH_PATH/$SKETCH_NAME.ino" ]] || die "Expected $SKETCH_PATH/$SKETCH_NAME.ino. Put this script in a direct child folder of the sketch directory."
-LIB_PATH="${SKETCH_PATH%/*}/libraries"
-[[ -d "$LIB_PATH" ]] || die "Library directory not found: $LIB_PATH"
+[[ -f "$SKETCH_PATH/$SKETCH_NAME.ino" ]] || die "No $SKETCH_NAME.ino found in $SKETCH_PATH"
+[[ -d "$LIB_PATH" ]] || die "Library directory not found: $LIB_PATH (mount the drive or use --libraries)."
 [[ -n "$BUILD_ROOT" ]] || die 'Build root cannot be empty.'
 mkdir -p -- "$BUILD_ROOT"
 BUILD_ROOT=$(cd -- "$BUILD_ROOT" && pwd -P)
@@ -56,7 +57,7 @@ PY
 DESCRIPTOR_HOOK="recipe.hooks.linking.postlink.90.pattern=python3 -c \"import base64,json,os,runpy,sys; a=json.loads(base64.b64decode(os.environ['CLIMATRON_DESCRIPTOR_CONFIG'])); sys.argv=[a[0],'stamp']+a[1:]; runpy.run_path(a[0],run_name='__main__')\""
 # Delete only the ELF so metadata-only changes force linking, retaining objects.
 rm -f -- "$ELF_PATH"
-printf '%s\n' '--- Starting Compile with library discovery ---'
+printf '%s\n' '--- Starting Linux Compile with library discovery ---'
 if arduino-cli compile --fqbn "$BOARD" \
     --jobs 0 \
     --libraries "$LIB_PATH" \
