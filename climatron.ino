@@ -62,7 +62,7 @@ WiFiManagerParameter* pDeviceLongitude = nullptr;
 WiFiManagerParameter* pDeviceAltitude = nullptr;
 WiFiManagerParameter* pDeviceID = nullptr;
 
-#if defined(MQTT) || defined(INFLUX) || defined(HASSIO_MQTT)
+#if defined(MQTT) || defined(INFLUX)
   WiFiManagerParameter* pDeviceSite = nullptr;
   WiFiManagerParameter* pDeviceLocation = nullptr;
   WiFiManagerParameter* pDeviceRoom = nullptr;
@@ -127,10 +127,7 @@ CST820Helper touchHelper(touchscreen);
   extern void mqttPublish(const char* topic, const String& payload);
   extern const char* generateMQTTTopic(String key);
   extern bool mqttPublishValue(String key, const String& payload);
-
-  #ifdef HASSIO_MQTT
-    extern bool hassio_mqtt_publish(float pm25, float co2, float temperatureF, float humidity, float vocIndex, float noxIndex, float aqi);
-  #endif
+  extern bool hassio_mqtt_publish(float pm25, float co2, float temperatureF, float humidity, float vocIndex, float noxIndex, float aqi);
 #endif
 
 // data structures defined in powered_air_quality.h
@@ -213,7 +210,7 @@ void setup() {
   #endif
 
   debugMessage(kTimeSensorSampleMS/1000 + String(" second sample interval"),1);
-  #if defined(MQTT) || defined(INFLUX) || defined(HASSIO_MQTT) || defined(THINGSPEAK)
+  #if defined(MQTT) || defined(INFLUX) || defined(THINGSPEAK)
     debugMessage(timeReportMS/60000 + "minute endpoint write interval",1);
   #endif
  
@@ -495,7 +492,7 @@ int8_t sampleEvaluateSteadyTrend(
  * @brief Process and report accumulated sensor samples.
  *
  * Computes averaged sensor values from accumulated sample buffers and reports
- * them to enabled network endpoints (ThingSpeak, InfluxDB, MQTT, Home Assistant),
+ * them to enabled network endpoints (ThingSpeak, InfluxDB, MQTT),
  * depending on compile-time configuration and network availability.
  *
  * If no samples are available, the function exits without performing any
@@ -512,7 +509,7 @@ int8_t sampleEvaluateSteadyTrend(
  *
  * @note Network reporting is skipped if WiFi is not connected.
  * @note Endpoint support is controlled via compile-time flags
- *       (THINGSPEAK, INFLUX, MQTT, HASSIO_MQTT).
+ *       (THINGSPEAK, INFLUX, MQTT).
  * @note The sample counter is reset regardless of whether reporting succeeds.
  */
 void samplePost(uint8_t& numSamples)
@@ -576,12 +573,7 @@ void samplePost(uint8_t& numSamples)
             mqttPublishValue(VALUE_KEY_CO2, String(avgCO2));
             mqttPublishValue(VALUE_KEY_NOX, String(avgNOX));
 
-            #ifdef HASSIO_MQTT
-              // Either configure sensors in Home Assistant's configuration.yaml file
-              // directly or attempt to do it via MQTT auto-discovery
-              // hassio_mqtt_setup();  // Config for MQTT auto-discovery
-              hassio_mqtt_publish(avgPM25, avgCO2, avgTemperatureF, avgHumidity, avgVOC, avgNOX, aqi);
-            #endif
+            hassio_mqtt_publish(avgPM25, avgCO2, avgTemperatureF, avgHumidity, avgVOC, avgNOX, aqi);
 
             mqtt.disconnect();
           }
@@ -704,7 +696,7 @@ void networkWiFiManagerBuildParameters()
   wfm.addParameter(pDeviceAltitude);
   wfm.addParameter(pDeviceID);
 
-#if defined(MQTT) || defined(INFLUX) || defined(HASSIO_MQTT)
+#if defined(MQTT) || defined(INFLUX)
   pDeviceSite = new WiFiManagerParameter(
     "deviceSite",
     "What is a single number or word to describe the building this device is in?",
@@ -856,7 +848,7 @@ void networkWiFiManagerRefreshParameterValues()
     pDeviceID->setValue(endpointPath.deviceID.c_str(), 30);
   }
 
-#if defined(MQTT) || defined(INFLUX) || defined(HASSIO_MQTT)
+#if defined(MQTT) || defined(INFLUX)
   if (pDeviceSite) {
     pDeviceSite->setValue(endpointPath.site.c_str(), 20);
   }
@@ -1024,7 +1016,7 @@ void networkWiFiManagerSaveParameterValues()
 
   endpointPath.deviceID = pDeviceID->getValue();
 
-  #if defined(MQTT) || defined(INFLUX) || defined(HASSIO_MQTT)
+  #if defined(MQTT) || defined(INFLUX)
     endpointPath.site = pDeviceSite->getValue();
     endpointPath.location = pDeviceLocation->getValue();
     endpointPath.room = pDeviceRoom->getValue();
