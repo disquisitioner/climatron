@@ -45,11 +45,12 @@ BOARD='esp32:esp32:esp32:PartitionScheme=min_spiffs'
 ELF_PATH="$BUILD_DIR/$SKETCH_NAME.ino.elf"
 STAMP_SCRIPT="$SCRIPT_DIR/stamp_app_descriptor.py"
 [[ -f "$STAMP_SCRIPT" ]] || die "Missing descriptor hook: $STAMP_SCRIPT"
-printf 'Sketch: %s\nBuild:  %s\nApp:    %s %s\n' "$SKETCH_PATH" "$BUILD_DIR" "$APPLICATION_NAME" "$VERSION"
+BUILD_DATE=$(date +%Y-%m-%d)
+printf 'Sketch: %s\nBuild:  %s\nApp:    %s %s, built %s\n' "$SKETCH_PATH" "$BUILD_DIR" "$APPLICATION_NAME" "$VERSION" "$BUILD_DATE"
 # Encode arguments to keep paths, spaces and quotes out of the recipe parser.
-# The helper receives ELF, version and name through this inherited environment.
+# Pass the ELF path and descriptor fields through the environment.
 export CLIMATRON_DESCRIPTOR_CONFIG
-CLIMATRON_DESCRIPTOR_CONFIG=$(python3 - "$STAMP_SCRIPT" "$ELF_PATH" "$VERSION" "$APPLICATION_NAME" <<'PY'
+CLIMATRON_DESCRIPTOR_CONFIG=$(python3 - "$STAMP_SCRIPT" "$ELF_PATH" "$VERSION" "$APPLICATION_NAME" "$BUILD_DATE" <<'PY'
 import base64, json, sys
 print(base64.b64encode(json.dumps(sys.argv[1:]).encode()).decode())
 PY
@@ -65,7 +66,7 @@ if arduino-cli compile --fqbn "$BOARD" \
     --build-property "compiler.c.elf.extra_flags=-Wl,-Map,$BUILD_DIR/output.map" \
     --build-property "$DESCRIPTOR_HOOK" \
     -v "$SKETCH_PATH"; then
-    python3 "$STAMP_SCRIPT" verify "$BUILD_DIR/$SKETCH_NAME.ino.bin" "$VERSION" "$APPLICATION_NAME"
+    python3 "$STAMP_SCRIPT" verify "$BUILD_DIR/$SKETCH_NAME.ino.bin" "$VERSION" "$APPLICATION_NAME" "$BUILD_DATE"
 else
     status=$?
     printf 'Compile failed (exit code %s). Check the library path, FQBN and output above.\n' "$status" >&2

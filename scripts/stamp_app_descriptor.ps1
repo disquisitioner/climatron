@@ -2,7 +2,8 @@
 param(
     [Parameter(Mandatory = $true)][string]$Elf,
     [Parameter(Mandatory = $true)][string]$Version,
-    [Parameter(Mandatory = $true)][string]$ApplicationName
+    [Parameter(Mandatory = $true)][string]$ApplicationName,
+    [Parameter(Mandatory = $true)][ValidatePattern('^[0-9]{4}-[0-9]{2}-[0-9]{2}\z')][string]$BuildDate
 )
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -58,19 +59,20 @@ try {
         $descOffset + $descSize -gt $bytes.LongLength -or (U32 $descOffset) -ne 0xABCD5432L) {
         throw 'Expected an ESP-IDF app descriptor at the start of .flash.appdesc; refusing to stamp.'
     }
-    # ESP-IDF version[32] and project_name[32] are at offsets 16 and 48.
+    # ESP-IDF version, project_name, and date offsets within esp_app_desc_t.
     # Preserve other metadata, including secure_version and chip compatibility.
     foreach ($field in @(
-        @{ Offset = 16; Value = $Version },
-        @{ Offset = 48; Value = $ApplicationName }
+        @{ Offset = 16; Length = 32; Value = $Version },
+        @{ Offset = 48; Length = 32; Value = $ApplicationName },
+        @{ Offset = 96; Length = 16; Value = $BuildDate }
     )) {
         $offset = [int]($descOffset + $field.Offset)
-        [Array]::Clear($bytes, $offset, 32)
+        [Array]::Clear($bytes, $offset, $field.Length)
         [byte[]]$valueBytes = [Text.Encoding]::ASCII.GetBytes($field.Value)
         [Array]::Copy($valueBytes, 0, $bytes, $offset, $valueBytes.Length)
     }
     [IO.File]::WriteAllBytes($Elf, $bytes)
-    [Console]::WriteLine("ESP-IDF app descriptor: $ApplicationName $Version")
+    [Console]::WriteLine("ESP-IDF app descriptor: $ApplicationName $Version, built $BuildDate")
 } catch {
     [Console]::Error.WriteLine($_.Exception.Message)
     exit 1

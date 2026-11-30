@@ -1046,52 +1046,54 @@ void networkWiFiManagerSaveParameterValues()
   nvconfigWrite();
 }
 
-void networkStartWiFiMgrPortal()
+bool networkStartWiFiMgrPortal()
 {
   debugMessage(String("networkStartWiFiMgrPortal begin()"), 1);
+  bool success = false;
+
+  String screenURL = "http://" + WiFi.localIP().toString();
 
   if (wfm.getWebPortalActive()) {
-    debugMessage("WiFiManager web portal already active", 2);
-    return;
+    debugMessage("WiFiManager web portal already active at " + screenURL, 2);
   }
 
   if (WiFi.status() != WL_CONNECTED) {
-    debugMessage("Cannot start WiFiManager Web Portal; WiFi not connected", 1);
-    return;
+    debugMessage("Cannot start WiFiManager web portal; WiFi not connected", 1);
   }
+  else {
+    screenQRCodeAlert(screenURL);
+    // this technique might not stay on the screen long enough!!
 
-  String screenURL = "http://" + WiFi.localIP().toString();
-  screenQRCodeAlert(screenURL);
-  // this technique might not stay on the screen long enough!!
+    // String alertMessage = "goto http://" + WiFi.localIP().toString() + " for device configuration";
+    // alertInitiate(5000, true, false, true, alertMessage);
 
-  // String alertMessage = "goto http://" + WiFi.localIP().toString() + " for device configuration";
-  // alertInitiate(5000, true, false, true, alertMessage);
+    wfm.setTitle("Climatron Configurator");
 
-  wfm.setTitle("Climatron Configurator");
+    std::vector<const char*> menu = {
+      "wifi",
+      "param",
+      "info",
+      "update",
+      "restart",
+      "exit"
+    };
 
-  std::vector<const char*> menu = {
-    "wifi",
-    "param",
-    "info",
-    "update",
-    "restart",
-    "exit"
-  };
+    wfm.setMenu(menu);
+    wfm.setSaveParamsCallback(networkWiFiMgrSaveParamsCallback);
 
-  wfm.setMenu(menu);
-  wfm.setSaveParamsCallback(networkWiFiMgrSaveParamsCallback);
+    networkWiFiManagerBuildParameters();
+    networkWiFiManagerRefreshParameterValues();
 
-  networkWiFiManagerBuildParameters();
-  networkWiFiManagerRefreshParameterValues();
-
-  wfm.setConfigPortalBlocking(false);
-  saveWFMConfig = false;
-  wfm.startWebPortal();
-  wfmPortalRunning = true;
-  wfmPortalStartMS = millis();
-
-  debugMessage(String("web portal active at ") + screenURL, 2);
+    wfm.setConfigPortalBlocking(false);
+    saveWFMConfig = false;
+    wfm.startWebPortal();
+    wfmPortalRunning = true;
+    wfmPortalStartMS = millis();
+    success = true;
+    debugMessage(String("WiFiManager web portal active at ") + screenURL, 2);
+  }
   debugMessage(String("networkStartWiFiMgrPortal end()"), 1);
+  return success;
 }
 
 uint8_t networkRSSIRead()

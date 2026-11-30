@@ -12,7 +12,7 @@ def require(condition, message):
         raise ValueError(message)
 
 
-def stamp(path, version, name):
+def stamp(path, version, name, build_date):
     data = bytearray(path.read_bytes())
 
     def u16(offset):
@@ -49,36 +49,42 @@ def stamp(path, version, name):
     require(u32(header + 4) == 1 and length >= 256
             and offset + length <= len(data) and u32(offset) == 0xABCD5432,
             'Expected an ESP-IDF app descriptor at the start of .flash.appdesc; refusing to stamp.')
-    for relative, value in ((16, version), (48, name)):
-        data[offset + relative:offset + relative + 32] = value.encode('ascii').ljust(32, b'\0')
+    for relative, width, value in ((16, 32, version), (48, 32, name), (96, 16, build_date)):
+        start = offset + relative
+        data[start:start + width] = value.encode('ascii').ljust(width, b'\0')
     path.write_bytes(data)
-    print(f'ESP-IDF app descriptor: {name} {version}')
+    print(f'ESP-IDF app descriptor: {name} {version}, built {build_date}')
 
 
-def verify(path, version, name):
+def verify(path, version, name, build_date):
     data = path.read_bytes()
     require(len(data) >= 288 and data[0] == 0xE9
             and struct.unpack_from('<I', data, 32)[0] == 0xABCD5432,
             'Generated binary does not contain the expected ESP-IDF app descriptor.')
     actual_version = data[48:80].rstrip(b'\0')
     actual_name = data[80:112].rstrip(b'\0')
-    require(actual_version == version.encode('ascii') and actual_name == name.encode('ascii'),
-            f'Descriptor mismatch: expected {name!r} {version!r}, found {actual_name!r} {actual_version!r}.')
+    actual_date = data[128:144].rstrip(b'\0')
+    require(actual_version == version.encode('ascii') and actual_name == name.encode('ascii')
+            and actual_date == build_date.encode('ascii'),
+            f'Descriptor mismatch: expected {name!r} {version!r}, built {build_date!r}, '
+            f'found {actual_name!r} {actual_version!r}, built {actual_date!r}.')
     require(data[23] == 1, 'Expected an appended SHA-256 digest in the application image.')
     require(hashlib.sha256(data[:-32]).digest() == data[-32:],
             'Application image SHA-256 verification failed.')
-    print(f'Verified descriptor: {name} {version}')
+    print(f'Verified descriptor: {name} {version}, built {build_date}')
 
 
 def main():
-    require(len(sys.argv) == 5 and sys.argv[1] in ('stamp', 'verify'),
-            'Usage: stamp_app_descriptor.py {stamp|verify} FILE VERSION APPLICATION_NAME')
-    mode, filename, version, name = sys.argv[1:]
+    require(len(sys.argv) == 6 and sys.argv[1] in ('stamp', 'verify'),
+            'Usage: stamp_app_descriptor.py {stamp|verify} FILE VERSION APPLICATION_NAME BUILD_DATE')
+    mode, filename, version, name, build_date = sys.argv[1:]
     require(re.fullmatch(r'[0-9A-Za-z][0-9A-Za-z.+_-]{0,30}', version) is not None,
             'Version must be 1-31 allowed ASCII release-identifier characters.')
     require(re.fullmatch(r'[0-9A-Za-z][0-9A-Za-z .+_-]{0,30}', name) is not None,
             'Application name must be 1-31 allowed ASCII characters.')
-    (stamp if mode == 'stamp' else verify)(Path(filename), version, name)
+    require(re.fullmatch(r'[0-9]{4}-[0-9]{2}-[0-9]{2}', build_date) is not None,
+            'Build date must be in YYYY-MM-DD format.')
+    (stamp if mode == 'stamp' else verify)(Path(filename), version, name, build_date)
 
 
 if __name__ == '__main__':
