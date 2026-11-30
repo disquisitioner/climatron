@@ -10,16 +10,16 @@
 // Configuration Step 1: Create and/or configure secrets.h. Use secrets_template.h as guide to create secrets.h
 
 // Configuration Step 2: Set network data endpoints
-// #define MQTT         // Log sensor data to MQTT broker
-// #define INFLUX       // Log data to InfluxDB server
-// #define THINGSPEAK   // Log data to ThingSpeak
+#define MQTT         // Log sensor data to MQTT broker
+#define INFLUX       // Log data to InfluxDB server
+#define THINGSPEAK   // Log data to ThingSpeak
 
 // Configuration Step 3: Set debug message mode
 // Modes
 // 0 = OFF
 // 1 = summary
 // 2 = verbose
-#define DEBUG 1
+#define DEBUG 2
 
 // Configuration Step 4: Set hardware simulation mode
 // Modes

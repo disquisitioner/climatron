@@ -53,7 +53,6 @@ void arcMeter(uint16_t, uint16_t, uint16_t, uint16_t);
 void arcGauge(uint16_t, uint16_t, uint16_t, uint16_t);
 uint16_t arcGaugeHeight(uint16_t);
 uint16_t arcGaugeWidth(uint16_t);
-void fillSmoothRoundRectWithBorder(int32_t x, int32_t y, int32_t w, int32_t h, int32_t radius, uint16_t fillColor, uint16_t borderColor, int32_t borderWidth = 2);
 // Weather forecast drawing functions
 void wxSunnyIcon(uint16_t, uint16_t, uint32_t);
 void wxCloudyIcon(uint16_t, uint16_t, uint32_t);
@@ -117,7 +116,6 @@ void screenPM25()
   {
     // handle this case with an error message
   }
-  display.unloadFont();
   debugMessage("screenPM25() end", 1);
 }
 
@@ -172,7 +170,6 @@ void screenVOC()
     display.setTextColor(TFT_WHITE, TFT_BLACK, true);
     display.drawString(kWarningLabel[warningIndex], xArcCenter, yCircle);
   }
-  display.unloadFont();
   debugMessage("screenVOC() end",1);
 }
 
@@ -228,7 +225,6 @@ void screenNOX()
     display.setTextColor(TFT_WHITE, TFT_BLACK, true);
     display.drawString(kWarningLabel[warningIndex], xArcCenter, yCircle);
   }
-  display.unloadFont();
   debugMessage("screenNOX() end",1);
 }
 
@@ -266,7 +262,6 @@ void screenCO2()
     // recent CO₂ graph
     screenHelperGraph(kXMargins, yValue, (display.width()-(2*kXMargins)),((display.height()-yValue)-kYMargins), totalCO2, CO2_DATA, "");
   }
-  display.unloadFont();
   debugMessage("screenCO2() end",1);
 }
 
@@ -319,7 +314,6 @@ void screenHelperHeaderBar(uint16_t foregroundColor, uint16_t bgcolor, String he
   display.setTextDatum(L_BASELINE);
   display.drawString(header, ((display.width()/2)-(display.textWidth(header)/2)), yStatusRegionFloor);
 
-  display.unloadFont();
   debugMessage("screenHelperHeaderBar() end",1);
 }
 
@@ -450,7 +444,7 @@ static void screenHelperQRCode(esp_qrcode_handle_t qrcode)
   debugMessage("screenHelperQRCode() end", 1);
 }
 
-bool screenQRCodeAlert()
+bool screenQRCodeAlert(String url)
 {
   debugMessage("screenQRCodeAlert() begin", 1);
   bool success = false;
@@ -463,16 +457,15 @@ bool screenQRCodeAlert()
   display.setTextColor(TFT_WHITE, TFT_BLACK, true);
   display.setTextDatum(MC_DATUM);
 
-  const String screenURL = "http://" + WiFi.softAPIP().toString();
   esp_qrcode_config_t qrConfig = ESP_QRCODE_CONFIG_DEFAULT();
   qrConfig.display_func = screenHelperQRCode;
   qrConfig.max_qrcode_version = kQRCodeVersion;
-  const esp_err_t result = esp_qrcode_generate(&qrConfig, screenURL.c_str());
+  const esp_err_t result = esp_qrcode_generate(&qrConfig, url.c_str());
 
   if (result != ESP_OK)
   {
     debugMessage(String("Portal QR encoding failed: ") + esp_err_to_name(result), 1);
-    String alertMessage = String("Goto ") + screenURL.c_str() + String(" to configure Climatron");
+    String alertMessage = String("Goto ") + url + String(" to configure Climatron");
     display.drawString(alertMessage, messageX, display.height() / 2);
   }
   else
@@ -480,7 +473,6 @@ bool screenQRCodeAlert()
     display.drawString("QR code takes you to device portal", messageX, display.height() * 5 / 6);
     success = true;
   }
-  display.unloadFont();
   debugMessage("screenQRCodeAlert() end", 1);
   return success;
 }
@@ -616,7 +608,6 @@ void screenInitialize() {
 
   display.loadFont(Roboto_Regular_36);
   screenHelperAlert("Initializing",TFT_WHITE,TFT_BLACK,TFT_BLUE);
-  display.unloadFont();
 
   display.loadFont(Roboto_Regular_12);
   display.setTextDatum(MC_DATUM);
@@ -628,7 +619,6 @@ void screenInitialize() {
   const esp_app_desc_t* app = esp_app_get_description();
   messageText = String("version ") + app->version + " born " + app->date;
   display.drawString(messageText, messageDebugX, messageDebugY+40);
-  display.unloadFont();
 
   debugMessage("screenInitialize() end",1);
 }
@@ -921,15 +911,6 @@ void arcMeter(uint16_t xcenter, uint16_t ycenter, uint16_t width, uint16_t quali
   }
 }
 
-void fillSmoothRoundRectWithBorder(int32_t x, int32_t y, int32_t w, int32_t h, int32_t radius, uint16_t fillColor, uint16_t borderColor, int32_t borderWidth)
-{
-    // Outer (border)
-    display.fillSmoothRoundRect(x, y, w, h, radius, borderColor);
-    // Inner (fill)
-    display.fillSmoothRoundRect(x + borderWidth, y + borderWidth, w - (2 * borderWidth), h - (2 * borderWidth), radius - borderWidth, fillColor);
-}
-
-
 // Display Climatron main screen
 void screenMain() {
   int32_t i, me, mt, mm, ws, hs, wl;
@@ -966,8 +947,6 @@ void screenMain() {
   display.fillTriangle(x0-25,y0+25,x0-20,y0+30,x0-30,y0+30,TFT_CYAN);
   // Panel border
   display.drawSmoothRoundRect(me,mt,8,6,ws,hs,TFT_WHITE);
-
-  // Position arcGauges in the second (bottom) row given the panel sizing and layout
   
   // VOC gauge
   x0 = me;
@@ -976,10 +955,15 @@ void screenMain() {
   my = y0 + arcGaugeHeight(ws) + 10;
   warningIndex = vocRange(totalVOCIndex.getCurrent());
   warningColor = kWarningColor[warningIndex];
-  display.fillRoundRect(x0,y0,ws,hs,8,warningColor);  // Panel background
-  arcGauge(mx,my,ws,warningIndex);  // Gauge
-  display.loadFont(Roboto_Regular_24);
-  display.setTextDatum(MC_DATUM);
+
+  // Panel
+  display.fillRoundRect(x0,y0,ws,hs,8,warningColor);  // background
+  display.drawSmoothRoundRect(x0,y0,8,6,ws,hs,TFT_WHITE);  // border
+
+  // Gauge
+  arcGauge(mx,my,ws,warningIndex);
+
+  // Label
   if((warningIndex == 1) || (warningIndex == 0)) {
     display.setTextColor(TFT_BLACK,warningColor,true);
   }
@@ -987,7 +971,6 @@ void screenMain() {
     display.setTextColor(TFT_WHITE,warningColor,true);
   }
   display.drawString("VOC",mx,my+14);
-  display.drawSmoothRoundRect(x0,y0,8,6,ws,hs,TFT_WHITE);  // Panel border
 
   // PM2.5 gauge
   // y0 and my don't change (all in the same horizontal row)
@@ -997,7 +980,6 @@ void screenMain() {
   warningColor = kWarningColor[warningIndex];
   display.fillRoundRect(x0,y0,ws,hs,8,warningColor);  // Panel background
   arcGauge(mx,my,ws,warningIndex);  // Gauge
-  display.loadFont(Roboto_Regular_24);
   if((warningIndex == 1) || (warningIndex == 0)) {
     display.setTextColor(TFT_BLACK,warningColor,true);
   }
@@ -1011,18 +993,17 @@ void screenMain() {
   // y0 and my don't change (all in the same horizontal row)
   x0 = me + (2*ws) + (2*mm);
   mx = x0 + (ws/2);
-  warningIndex = noxRange(totalNOxIndex.getCurrent());
-  warningColor = kWarningColor[warningIndex];
-  display.fillRoundRect(x0,y0,ws,hs,8,warningColor);  // Panel background
-  arcGauge(mx,my,ws,warningIndex);  // Gauge
-  display.loadFont(Roboto_Regular_24);
-  if((warningIndex == 1) || (warningIndex == 0)) {
-    display.setTextColor(TFT_BLACK,warningColor,true);
-  }
-  else {
-    display.setTextColor(TFT_WHITE,warningColor,true);
-  }
-  display.drawString("NOX",mx,my+14);
+  // warningIndex = noxRange(totalNOxIndex.getCurrent());
+  // warningColor = kWarningColor[warningIndex];
+  // display.fillRoundRect(x0,y0,ws,hs,8,warningColor);  // Panel background
+  // arcGauge(mx,my,ws,warningIndex);  // Gauge
+  // if((warningIndex == 1) || (warningIndex == 0)) {
+  //   display.setTextColor(TFT_BLACK,warningColor,true);
+  // }
+  // else {
+  //   display.setTextColor(TFT_WHITE,warningColor,true);
+  // }
+  display.drawString("Config",mx,my+14);
   display.drawSmoothRoundRect(x0,y0,8,6,ws,hs,TFT_WHITE);
 
   // Now the wide CO2 panel on the right side of the top row
@@ -1059,7 +1040,6 @@ void screenMain() {
   mx = x0 + (warningIndex * 46);  // Simulate quality value placement for CO2
   display.fillSmoothRoundRect(mx,y0-4,46,24,12,warningColor);
   display.loadFont(Roboto_Regular_18);
-  display.setTextDatum(MC_DATUM);
   // Display CO2 values consistent with the quality zone
   if((warningIndex == 1) || (warningIndex == 0)) {
     display.setTextColor(TFT_BLACK,warningColor,true);
@@ -1081,7 +1061,6 @@ void screenMain() {
 
   // And then the CO2 subpanel's border last so it overlays everything.
   display.drawSmoothRoundRect(me+ws+mm,mt,8,6,wl,hs,TFT_WHITE);
-
 }
 
 // Draw a wedge-shaped "arc gauge" that can be used to indicate the current quality of 

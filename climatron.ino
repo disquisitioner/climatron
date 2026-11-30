@@ -5,12 +5,12 @@
   See README.md for target information
 */
 
-#include "config.h"     // public (non-secret) configuration data
-#include "climatron.h"  // core data structures
-#include "secrets.h"    // private configuration data not stored in github
-#include "data.h"       // data pair configuration
+#include "config.h"               // public (non-secret) configuration data
+#include "climatron.h"            // core data structures
+#include "secrets.h"              // private configuration data not stored in github
+#include "data.h"                 // data pair configuration
 
-#include "esp_app_desc.h"
+#include <esp_app_desc.h>         // used to read embedded app version number
 #include <HTTPClient.h>           // used to access Open Weather Map
 #include <WiFiManager.h>          // https://github.com/tzapu/WiFiManager
 #include <Measure.hpp>            // https://github.com/disquisitioner/Measure, utility class for collecting, processing, and reporting periodic data
@@ -103,7 +103,7 @@ extern void screenCO2();
 extern void screenPM25();
 extern void screenForecast();
 extern void screenInitialize();
-extern void screenQRCodeAlert();
+extern void screenQRCodeAlert(String url);
 extern void screenHelperAlert( const String &messageText, uint16_t fgColor, uint16_t bgColor, uint16_t borderColor);
 
 // CYD JC2432W328 -> CST820 capacitive touchscreen
@@ -213,7 +213,6 @@ void setup() {
   #if defined(MQTT) || defined(INFLUX) || defined(THINGSPEAK)
     debugMessage(timeReportMS/60000 + "minute endpoint write interval",1);
   #endif
- 
 }
 
 void loop() {
@@ -277,7 +276,10 @@ void loop() {
     else {
       screenCurrent = sMain;
     }
-    screenUpdate(screenCurrent);
+    if (screenCurrent == sNOX)
+      networkStartWiFiMgrPortal();
+    else
+      screenUpdate(screenCurrent);
     timeLastInputMS = millis();
   }
 
@@ -921,7 +923,8 @@ void networkWiFiMgrSaveParamsCallback() {
 void networkWiFiMgrAPCallback(WiFiManager *myWiFiManager) {
   debugMessage(String("networkWiFiMgrAPCallback() start"),1);
   // This alert is intentionally a UI blocker, handled by WiFiManager, not alertHandle()
-  screenQRCodeAlert();
+  String screenURL = "http://" + WiFi.softAPIP().toString();
+  screenQRCodeAlert(screenURL);
   debugMessage(String("Did not connect to (stored) AP, WiFiManager web config portal should start"),1);
   debugMessage(String("networkWiFiMgrAPCallback() end"),1);
 
@@ -1056,8 +1059,13 @@ void networkStartWiFiMgrPortal()
     debugMessage("Cannot start WiFiManager Web Portal; WiFi not connected", 1);
     return;
   }
-  String alertMessage = "goto http://" + WiFi.localIP().toString() + " for device configuration";
-  alertInitiate(5000, true, false, true, alertMessage);
+
+  String screenURL = "http://" + WiFi.localIP().toString();
+  screenQRCodeAlert(screenURL);
+  // this technique might not stay on the screen long enough!!
+
+  // String alertMessage = "goto http://" + WiFi.localIP().toString() + " for device configuration";
+  // alertInitiate(5000, true, false, true, alertMessage);
 
   wfm.setTitle("Climatron Configurator");
 
@@ -1082,7 +1090,7 @@ void networkStartWiFiMgrPortal()
   wfmPortalRunning = true;
   wfmPortalStartMS = millis();
 
-  debugMessage(String("web portal active at ") + WiFi.localIP().toString(), 2);
+  debugMessage(String("web portal active at ") + screenURL, 2);
   debugMessage(String("networkStartWiFiMgrPortal end()"), 1);
 }
 
@@ -2233,7 +2241,6 @@ void alertInitiate(uint16_t durationMS, bool screenAlert, bool soundAlert,
     alertScreen = true;
     display.loadFont(Roboto_Regular_24);
     screenHelperAlert(alertMessage, TFT_WHITE,TFT_BLACK,TFT_RED);
-    display.unloadFont();
   }
   if (soundAlert) {
     alertSound = true;
