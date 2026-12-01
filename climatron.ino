@@ -103,7 +103,8 @@ extern void screenCO2();
 extern void screenPM25();
 extern void screenForecast();
 extern void screenInitialize();
-extern void screenQRCodeAlert(String url);
+extern bool screenWebPortalStart(String url);
+extern bool screenWiFiSetup(const String &ssid, const String &url);
 extern void screenHelperAlert( const String &messageText, uint16_t fgColor, uint16_t bgColor, uint16_t borderColor);
 
 // CYD JC2432W328 -> CST820 capacitive touchscreen
@@ -924,7 +925,7 @@ void networkWiFiMgrAPCallback(WiFiManager *myWiFiManager) {
   debugMessage(String("networkWiFiMgrAPCallback() start"),1);
   // This alert is intentionally a UI blocker, handled by WiFiManager, not alertHandle()
   String screenURL = "http://" + WiFi.softAPIP().toString();
-  screenQRCodeAlert(screenURL);
+  screenWiFiSetup(myWiFiManager->getConfigPortalSSID(), screenURL);
   debugMessage(String("Did not connect to (stored) AP, WiFiManager web config portal should start"),1);
   debugMessage(String("networkWiFiMgrAPCallback() end"),1);
 
@@ -1061,7 +1062,7 @@ bool networkStartWiFiMgrPortal()
     debugMessage("Cannot start WiFiManager web portal; WiFi not connected", 1);
   }
   else {
-    screenQRCodeAlert(screenURL);
+    screenWebPortalStart(screenURL);
     // this technique might not stay on the screen long enough!!
 
     // String alertMessage = "goto http://" + WiFi.localIP().toString() + " for device configuration";

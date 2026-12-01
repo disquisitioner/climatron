@@ -4,14 +4,19 @@
 */
 
 #include <Arduino.h>
-#include <WiFi.h>
-#include <esp_app_desc.h>
-#include <qrcode.h> // Espressif QR encoder bundled with Arduino-ESP32
-#include <TFT_eSPI.h> // https://github.com/Bodmer/TFT_eSPI
-#include <qrcode.h> // Espressif QR encoder bundled with Arduino-ESP32
-#include <Measure.hpp>
+
+// project
 #include "config.h"
 #include "climatron.h"
+
+// ESP32 headers
+#include <WiFi.h>
+#include <esp_app_desc.h> // used to read embedded app version number
+
+// third party
+#include <TFT_eSPI.h>     // https://github.com/Bodmer/TFT_eSPI
+#include <Measure.hpp>    // https://github.com/disquisitioner/Measure, utility class for collecting, processing, and reporting periodic data
+#include "qrcodegen.h"    // https://github.com/nayuki/QR-Code-Generator
 
 // https://fonts.google.com/specimen/Roboto
 #include "ui/fonts/Roboto_Regular_12.h"
@@ -19,7 +24,6 @@
 #include "ui/fonts/Roboto_Regular_18.h"
 #include "ui/fonts/Roboto_Regular_24.h"
 #include "ui/fonts/Roboto_Regular_36.h"
-
 #include "ui/fonts/Roboto_Bold_12.h"    // Just used for Weather Forecast screen
 #include "ui/fonts/Roboto_Bold_36.h"
 #include "ui/fonts/Roboto_Bold_60.h"
@@ -404,19 +408,27 @@ void screenHelperPostStatus(uint16_t x, uint16_t y, uint16_t foregroundColor, ui
   debugMessage(String("screenHelperPostStatus() end"), 1);   
 }
 
-static void screenHelperQRCode(esp_qrcode_handle_t qrcode)
+static uint16_t screenHelperQRCodeSize(int moduleCount)
+{
+  return (moduleCount + 2 * kQRQuietZone) * kQRCodeScaling;
+}
+
+// The origin is the top-left pixel of the QR code, including its quiet zone.
+static bool screenHelperQRCode(const uint8_t qrcode[], int32_t originX, int32_t originY)
 {
   debugMessage("screenHelperQRCode() begin", 1);
 
-  constexpr uint8_t quietZone = 4;
-  const uint8_t moduleCount = esp_qrcode_get_size(qrcode);
-  const uint16_t qrSize = (moduleCount + 2 * quietZone) * kQRCodeScaling;
-  const uint16_t originX = (display.width() - qrSize) / 2;
-  const uint16_t messageY = display.height() * 5 / 6;
-  const uint16_t messageTop = messageY - display.fontHeight() / 2;
-  const uint16_t originY = (messageTop - qrSize) / 2;
-  const uint16_t firstModuleX = originX + quietZone * kQRCodeScaling;
-  const uint16_t firstModuleY = originY + quietZone * kQRCodeScaling;
+  const uint8_t moduleCount = qrcodegen_getSize(qrcode);
+  const uint16_t qrSize = screenHelperQRCodeSize(moduleCount);
+  if (originX < 0 || originY < 0 ||
+      originX > display.width() - qrSize || originY > display.height() - qrSize)
+  {
+    debugMessage("QR code does not fit on the screen", 1);
+    return false;
+  }
+
+  const int32_t firstModuleX = originX + kQRQuietZone * kQRCodeScaling;
+  const int32_t firstModuleY = originY + kQRQuietZone * kQRCodeScaling;
 
   display.startWrite();
 
@@ -428,7 +440,7 @@ static void screenHelperQRCode(esp_qrcode_handle_t qrcode)
   {
     for (uint8_t x = 0; x < moduleCount; x++)
     {
-      if (esp_qrcode_get_module(qrcode, x, y))
+      if (qrcodegen_getModule(qrcode, x, y))
       {
         display.fillRect(
           firstModuleX + x * kQRCodeScaling,
@@ -442,39 +454,100 @@ static void screenHelperQRCode(esp_qrcode_handle_t qrcode)
   }
   display.endWrite();
   debugMessage("screenHelperQRCode() end", 1);
+  return true;
 }
 
-bool screenQRCodeAlert(String url)
+bool screenWebPortalStart(String url)
 {
-  debugMessage("screenQRCodeAlert() begin", 1);
-  bool success = false;
+  debugMessage("screenWebPortalStart() begin", 1);
 
   // screen layout assists in pixels
-  const uint16_t messageX = display.width() / 2;
+  const uint16_t qrMidX = display.width() / 2;
+  const uint16_t qrMidY = display.height() / 3;
 
   display.fillScreen(TFT_BLACK);
   display.loadFont(Roboto_Regular_18);
   display.setTextColor(TFT_WHITE, TFT_BLACK, true);
   display.setTextDatum(MC_DATUM);
 
-  esp_qrcode_config_t qrConfig = ESP_QRCODE_CONFIG_DEFAULT();
-  qrConfig.display_func = screenHelperQRCode;
-  qrConfig.max_qrcode_version = kQRCodeVersion;
-  const esp_err_t result = esp_qrcode_generate(&qrConfig, url.c_str());
-
-  if (result != ESP_OK)
+  uint8_t scratch[qrcodegen_BUFFER_LEN_FOR_VERSION(kQRCodeVersion)];
+  uint8_t qrcode[qrcodegen_BUFFER_LEN_FOR_VERSION(kQRCodeVersion)];
+  bool qrDrawn = false;
+  if (qrcodegen_encodeText(url.c_str(), scratch, qrcode,
+                           qrcodegen_Ecc_LOW, 1, kQRCodeVersion,
+                           qrcodegen_Mask_AUTO, false))
   {
-    debugMessage(String("Portal QR encoding failed: ") + esp_err_to_name(result), 1);
-    String alertMessage = String("Goto ") + url + String(" to configure Climatron");
-    display.drawString(alertMessage, messageX, display.height() / 2);
+    const uint16_t qrSize = screenHelperQRCodeSize(qrcodegen_getSize(qrcode));
+    const uint16_t originX = qrMidX - qrSize / 2;
+    const uint16_t originY = qrMidY - qrSize / 2;
+    qrDrawn = screenHelperQRCode(qrcode, originX, originY);
   }
   else
   {
-    display.drawString("QR code takes you to device portal", messageX, display.height() * 5 / 6);
-    success = true;
+    debugMessage("Portal QR encoding failed", 1);
   }
-  debugMessage("screenQRCodeAlert() end", 1);
-  return success;
+
+  const uint16_t messageY = qrDrawn ? display.height() * 5 / 6
+                                   : display.height() / 2;
+  display.drawString("Configure Climatron at " + url,
+                     display.width() / 2, messageY);
+
+  debugMessage("screenWebPortalStart() end", 1);
+  return qrDrawn;
+}
+
+bool screenWiFiSetup(const String &ssid, const String &url)
+{
+  display.fillScreen(TFT_BLACK);
+  display.loadFont(Roboto_Regular_18);
+  display.setTextColor(TFT_WHITE, TFT_BLACK, true);
+  display.setTextDatum(MC_DATUM);
+
+  String escapedSSID = ssid;
+  escapedSSID.replace("\\", "\\\\");
+  escapedSSID.replace(";", "\\;");
+  escapedSSID.replace(",", "\\,");
+  escapedSSID.replace(":", "\\:");
+  escapedSSID.replace("\"", "\\\"");
+
+  const String payloads[] = {"WIFI:T:nopass;S:" + escapedSSID + ";;", url};
+  const char *const labels[] = {"1. Join Wi-Fi", "2. Open setup"};
+  const char *const details[] = {ssid.c_str(), url.c_str()};
+  const int32_t width = display.width();
+  const int32_t height = display.height();
+  const int32_t fontHeight = display.fontHeight();
+  const int32_t qrTop = fontHeight + 8;
+  const int32_t qrHeight = height - 2 * qrTop;
+
+  uint8_t scratch[qrcodegen_BUFFER_LEN_FOR_VERSION(kQRCodeVersion)];
+  uint8_t qrcode[qrcodegen_BUFFER_LEN_FOR_VERSION(kQRCodeVersion)];
+  bool allDrawn = true;
+
+  for (int32_t column = 0; column < 2; ++column)
+  {
+    const int32_t left = column * width / 2;
+    const int32_t columnWidth = (column + 1) * width / 2 - left;
+    const int32_t midpoint = left + columnWidth / 2;
+
+    display.drawString(labels[column], midpoint, qrTop / 2);
+    display.drawString(details[column], midpoint, height - qrTop / 2);
+
+    bool drawn = false;
+    if (qrcodegen_encodeText(payloads[column].c_str(), scratch, qrcode,
+                             qrcodegen_Ecc_LOW, 1, kQRCodeVersion,
+                             qrcodegen_Mask_AUTO, false))
+    {
+      const int32_t qrSize = screenHelperQRCodeSize(qrcodegen_getSize(qrcode));
+      if (qrSize <= columnWidth && qrSize <= qrHeight)
+      {
+        drawn = screenHelperQRCode(qrcode, left + (columnWidth - qrSize) / 2,
+                                   qrTop + (qrHeight - qrSize) / 2);
+      }
+    }
+    allDrawn = allDrawn && drawn;
+  }
+
+  return allDrawn;
 }
 
 void screenHelperGraph(uint16_t initialX, uint16_t initialY, uint16_t width, uint16_t height, Measure<kSampleCapacity> measure, uint8_t datatype, String xLabel)
@@ -1061,6 +1134,8 @@ void screenMain() {
 
   // And then the CO2 subpanel's border last so it overlays everything.
   display.drawSmoothRoundRect(me+ws+mm,mt,8,6,wl,hs,TFT_WHITE);
+
+  debugMessage("screenMain() end",1);
 }
 
 // Draw a wedge-shaped "arc gauge" that can be used to indicate the current quality of 
