@@ -462,7 +462,7 @@ bool screenWebPortalStart(String url)
   debugMessage("screenWebPortalStart() begin", 1);
 
   // screen layout assists in pixels
-  const uint16_t qrMidX = display.width() / 2;
+  const uint16_t screenXCenter = display.width() / 2;
   const uint16_t qrMidY = display.height() / 3;
 
   display.fillScreen(TFT_BLACK);
@@ -478,7 +478,7 @@ bool screenWebPortalStart(String url)
                            qrcodegen_Mask_AUTO, false))
   {
     const uint16_t qrSize = screenHelperQRCodeSize(qrcodegen_getSize(qrcode));
-    const uint16_t originX = qrMidX - qrSize / 2;
+    const uint16_t originX = screenXCenter - qrSize / 2;
     const uint16_t originY = qrMidY - qrSize / 2;
     qrDrawn = screenHelperQRCode(qrcode, originX, originY);
   }
@@ -487,10 +487,9 @@ bool screenWebPortalStart(String url)
     debugMessage("Portal QR encoding failed", 1);
   }
 
-  const uint16_t messageY = qrDrawn ? display.height() * 5 / 6
-                                   : display.height() / 2;
-  display.drawString("Configure Climatron at " + url,
-                     display.width() / 2, messageY);
+  const uint16_t messageY = qrDrawn ? display.height() * 5 / 6 : display.height() / 2;
+  display.drawString("Configure Climatron at", screenXCenter, messageY);
+  display.drawString(url, screenXCenter, messageY + display.fontHeight() + 4);
 
   debugMessage("screenWebPortalStart() end", 1);
   return qrDrawn;

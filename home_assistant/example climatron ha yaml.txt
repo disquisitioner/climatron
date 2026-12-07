@@ -1,4 +1,3 @@
-
 # Loads default set of integrations. Do not remove.
 default_config:
 
@@ -87,3 +86,153 @@ mqtt:
         name: "Climatron (Climatron-ace8)"
         identifiers:
           - "Climatron-ace8"
+
+    - name: "Temperature"
+      device_class: "temperature"
+      unit_of_measurement: "°F"
+      state_topic: "homeassistant/1234/inside/kitchen/Climatron-18cd/state"
+      unique_id: "Climatron-18cd-temperature"
+      value_template: "{{ value_json.temperatureF }}"
+      state_class: "measurement"
+      device:
+        name: "Climatron (Climatron-18cd)"
+        identifiers:
+          - "Climatron-18cd"
+    - name: "Humidity"
+      device_class: "humidity"
+      unit_of_measurement: "%"
+      state_topic: "homeassistant/1234/inside/kitchen/Climatron-18cd/state"
+      unique_id: "Climatron-18cd-humidity"
+      value_template: "{{ value_json.humidity }}"
+      state_class: "measurement"
+      device:
+        name: "Climatron (Climatron-18cd)"
+        identifiers:
+          - "Climatron-18cd"
+    - name: "CO2"
+      device_class: "carbon_dioxide"
+      unit_of_measurement: "ppm"
+      state_topic: "homeassistant/1234/inside/kitchen/Climatron-18cd/state"
+      unique_id: "Climatron-18cd-co2"
+      value_template: "{{ value_json.co2 }}"
+      state_class: "measurement"
+      device:
+        name: "Climatron (Climatron-18cd)"
+        identifiers:
+          - "Climatron-18cd"
+    - name: "PM2.5"
+      device_class: "pm25"
+      state_topic: "homeassistant/1234/inside/kitchen/Climatron-18cd/state"
+      unit_of_measurement: "µg/m³"
+      unique_id: "Climatron-18cd-pm25"
+      value_template: "{{ value_json.pm25 }}"
+      state_class: "measurement"
+      device:
+        name: "Climatron (Climatron-18cd)"
+        identifiers:
+          - "Climatron-18cd"
+    - name: "AQI"
+      device_class: "aqi"
+      state_topic: "homeassistant/1234/inside/kitchen/Climatron-18cd/state"
+      unique_id: "Climatron-18cd-aqi"
+      value_template: "{{ value_json.aqi }}"
+      state_class: "measurement"
+      device:
+        name: "Climatron (Climatron-18cd)"
+        identifiers:
+          - "Climatron-18cd"
+    - name: "VOCIndex"
+      device_class: "aqi"
+      state_topic: "homeassistant/1234/inside/kitchen/Climatron-18cd/state"
+      unique_id: "Climatron-18cd-vocIndex"
+      value_template: "{{ value_json.vocIndex }}"
+      state_class: "measurement"
+      device:
+        name: "Climatron (Climatron-18cd)"
+        identifiers:
+          - "Climatron-18cd"
+    - name: "NOxIndex"
+      device_class: "aqi"
+      state_topic: "homeassistant/1234/inside/kitchen/Climatron-18cd/state"
+      unique_id: "Climatron-18cd-noxIndex"
+      value_template: "{{ value_json.noxIndex }}"
+      state_class: "measurement"
+      device:
+        name: "Climatron (Climatron-18cd)"
+        identifiers:
+          - "Climatron-18cd"
+
+    - name: "Temperature"
+      device_class: "temperature"
+      unit_of_measurement: "°F"
+      state_topic: "homeassistant/1234/inside/dev/Climatron-085b/state"
+      unique_id: "Climatron-085b-temperature"
+      value_template: "{{ value_json.temperatureF }}"
+      state_class: "measurement"
+      device:
+        name: "Climatron (Climatron-085b)"
+        identifiers:
+          - "Climatron-085b"
+    - name: "Humidity"
+      device_class: "humidity"
+      unit_of_measurement: "%"
+      state_topic: "homeassistant/1234/inside/dev/Climatron-085b/state"
+      unique_id: "Climatron-085b-humidity"
+      value_template: "{{ value_json.humidity }}"
+      state_class: "measurement"
+      device:
+        name: "Climatron (Climatron-085b)"
+        identifiers:
+          - "Climatron-085b"
+    - name: "CO2"
+      device_class: "carbon_dioxide"
+      unit_of_measurement: "ppm"
+      state_topic: "homeassistant/1234/inside/dev/Climatron-085b/state"
+      unique_id: "Climatron-085b-co2"
+      value_template: "{{ value_json.co2 }}"
+      state_class: "measurement"
+      device:
+        name: "Climatron (Climatron-085b)"
+        identifiers:
+          - "Climatron-085b"
+    - name: "PM2.5"
+      device_class: "pm25"
+      state_topic: "homeassistant/1234/inside/dev/Climatron-085b/state"
+      unit_of_measurement: "µg/m³"
+      unique_id: "Climatron-085b-pm25"
+      value_template: "{{ value_json.pm25 }}"
+      state_class: "measurement"
+      device:
+        name: "Climatron (Climatron-085b)"
+        identifiers:
+          - "Climatron-085b"
+    - name: "AQI"
+      device_class: "aqi"
+      state_topic: "homeassistant/1234/inside/dev/Climatron-085b/state"
+      unique_id: "Climatron-085b-aqi"
+      value_template: "{{ value_json.aqi }}"
+      state_class: "measurement"
+      device:
+        name: "Climatron (Climatron-085b)"
+        identifiers:
+          - "Climatron-085b"
+    - name: "VOCIndex"
+      device_class: "aqi"
+      state_topic: "homeassistant/1234/inside/dev/Climatron-085b/state"
+      unique_id: "Climatron-085b-vocIndex"
+      value_template: "{{ value_json.vocIndex }}"
+      state_class: "measurement"
+      device:
+        name: "Climatron (Climatron-085b)"
+        identifiers:
+          - "Climatron-085b"
+    - name: "NOxIndex"
+      device_class: "aqi"
+      state_topic: "homeassistant/1234/inside/dev/Climatron-085b/state"
+      unique_id: "Climatron-085b-noxIndex"
+      value_template: "{{ value_json.noxIndex }}"
+      state_class: "measurement"
+      device:
+        name: "Climatron (Climatron-085b)"
+        identifiers:
+          - "Climatron-085b"
