@@ -200,11 +200,15 @@ void setup() {
   screenInitialize();
 
   // initialize sensor(s)
+  #if !HARDWARE_SIMULATE
+    airQualitySensor.begin(SensorWire, SEN66_I2C_ADDR_6B);
+  #endif
   if( !sensorSEN6xInit()) {
     // error often occurs after firmware flash/reset
     display.loadFont(Roboto_Regular_24);
     deviceReboot("Sensor failure, rebooting", 5000);
   }
+  sensorSEN6xWarmup();
   #if !HARDWARE_SIMULATE
     // rssi is being simulated, and we don't need nvconfig prefs
     networkWiFiManagerOpen();
@@ -230,7 +234,12 @@ void loop() {
     wfm.process();
 
     if (saveWFMConfig) {
+      // save old altitude for comparion
+      uint16_t oldAltitude = hardwareData.altitude;
       networkWiFiManagerSaveParameterValues();
+      if (hardwareData.altitude != oldAltitude) {
+        sensorSEN6xInit();
+      }
       saveWFMConfig = false;
       networkWiFiManagerRefreshParameterValues();
     }
@@ -1073,11 +1082,21 @@ bool networkStartWiFiMgrPortal()
     std::vector<const char*> menu = {
       "wifi",
       "param",
-      "info",
       "update",
-      "restart",
       "exit"
     };
+
+    // Keep the built-in menu IDs so WiFiManager puts device settings on /param.
+    wfm.setCustomHeadElement(R"HTML(
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+  const wifiButton = document.querySelector('form[action="/wifi"] button');
+  const settingsButton = document.querySelector('form[action="/param"] button');
+  if (wifiButton) wifiButton.textContent = 'Wi-Fi Settings';
+  if (settingsButton) settingsButton.textContent = 'Climatron Settings';
+});
+</script>
+)HTML");
 
     wfm.setMenu(menu);
     wfm.setSaveParamsCallback(networkWiFiMgrSaveParamsCallback);
@@ -1408,7 +1427,7 @@ bool OWMForecastRead()
       // Attempt to connect to OWM service for 3-hour forecast data
 
       // http://api.openweathermap.org/data/2.5/forecast?lat={lat}&lon={lon}&appid={API key}
-      static String serverPath = kOWMServer + kOWMForecastPath + 
+      String serverPath = kOWMServer + kOWMForecastPath +
         "lat=" + hardwareData.latitude + "&lon=" + hardwareData.longitude + "&units=imperial&APPID=" + OWMKey;
 
       HTTPClient http;
@@ -1606,7 +1625,7 @@ bool OWMAirPollutionRead()
       }
 
     // http://api.openweathermap.org/data/2.5/air_pollution?lat={lat}&lon={lon}&appid={API key}
-    static String serverPath = kOWMServer + kOWMAQMPath +
+    String serverPath = kOWMServer + kOWMAQMPath +
      "lat=" + hardwareData.latitude + "&lon=" + hardwareData.longitude + "&APPID=" + OWMKey;
 
       HTTPClient http;
@@ -1674,43 +1693,73 @@ bool sensorSEN6xInit()
   #if HARDWARE_SIMULATE
     return true;
   #else
-      static char errorMessage[64];
-      static int16_t error;
+    static char errorMessage[64];
+    static int16_t error;
 
-      // CYD JC2432W328
-      airQualitySensor.begin(SensorWire, SEN66_I2C_ADDR_6B); // DJB-TODO
-
-      error = airQualitySensor.deviceReset();
-      if (error != 0) {
-          debugMessage("sensorSEN6xInit(): error msg from deviceReset() is",1);
-          errorToString(error, errorMessage, sizeof errorMessage);
-          debugMessage(errorMessage,1);
-          return false;
+    bool measuring;
+    uint8_t padding;
+    bool dataReady;
+    uint16_t currentAltitude;
+    for (uint8_t attempt = 0; attempt < 2; attempt++) {
+      // A successful reply identifies measurement mode even without fresh data.
+      measuring = (airQualitySensor.getDataReady(padding, dataReady) == 0);
+      if (measuring) {
+        break;
       }
 
-      delay(1200);  // explicit delay per Sensirion docs
+      // Altitude can only be read in idle mode.
+      error = airQualitySensor.getSensorAltitude(currentAltitude);
+      if (error == 0) {
+        break;
+      }
 
-      // modify configuration settings while not in active measurement mode
-      error = airQualitySensor.setSensorAltitude(hardwareData.altitude);  // optimizes return values
-      if (!error)
-        debugMessage(String("SEN66 altitude set to ") + hardwareData.altitude + " meters",2);
+      if (attempt == 0) {
+        delay(1000); // give the sensor time to power up
+      }
       else {
-        errorToString(error, errorMessage, 256);
-        debugMessage(String(errorMessage) + " executing SEN66 setSensorAltitude()",1);
+        debugMessage("sensorSEN6xInit(): could not determine sensor mode",1);
+        errorToString(error, errorMessage, sizeof errorMessage);
+        debugMessage(errorMessage,1);
+        return false;
       }
+    }
 
-      error = airQualitySensor.startContinuousMeasurement();
+    if (measuring) {
+      error = airQualitySensor.stopMeasurement();
       if (error != 0) {
-          debugMessage("sensorSEN6xInit(): error msg from startContinuousMeasurement() is",1);
-          errorToString(error, errorMessage, sizeof errorMessage);
-          debugMessage(errorMessage,1);
-          return false;
+        debugMessage("sensorSEN6xInit(): error msg from stopMeasurement() is",1);
+        errorToString(error, errorMessage, sizeof errorMessage);
+        debugMessage(errorMessage,1);
+        return false;
       }
-      // TODO: Add support for setting custom temperature offset for SEN66
-      // Explicit delay as SEN66 takes 10-11 seconds for valid NOx index values
-      delay(12000);
-      return true;
+      delay(400); // driver already waits 1000 ms of the 1400 ms stop interval
+    }
+
+    // modify configuration settings while not in active measurement mode
+    error = airQualitySensor.setSensorAltitude(hardwareData.altitude);  // optimizes return values
+    if (!error)
+      debugMessage(String("SEN66 altitude set to ") + hardwareData.altitude + " meters",2);
+    else {
+      errorToString(error, errorMessage, sizeof errorMessage);
+      debugMessage(String(errorMessage) + " executing SEN66 setSensorAltitude()",1);
+    }
+    // TODO: insert temperature calibration here
+
+    error = airQualitySensor.startContinuousMeasurement();
+    if (error != 0) {
+      debugMessage("sensorSEN6xInit(): error msg from startContinuousMeasurement() is",1);
+      errorToString(error, errorMessage, sizeof errorMessage);
+      debugMessage(errorMessage,1);
+      return false;
+    }
+    return true;
   #endif
+}
+
+void sensorSEN6xWarmup()
+{
+  delay(12000);
+  // TODO: Handle getting useful data from VOX
 }
 
 // Helper function that returns completely random values for all
