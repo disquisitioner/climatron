@@ -106,6 +106,7 @@ extern void screenInitialize();
 extern bool screenWebPortalStart(String url);
 extern bool screenWiFiSetup(const String &ssid, const String &url);
 extern void screenHelperAlert( const String &messageText, uint16_t fgColor, uint16_t bgColor, uint16_t borderColor);
+extern enum screenNames mapMainScreenTouch(uint16_t, uint16_t);
 
 // CYD JC2432W328 -> CST820 capacitive touchscreen
 CST820 touchscreen(pinTouchSDA, pinTouchSCL, pinTouchRST, pinTouchIRQ);
@@ -266,30 +267,17 @@ void loop() {
     debugMessage(String("touch input x=") + calibratedX + ", y=" + calibratedY,2);
     ledcWrite(TFT_BL, screenBLMax);
     if (screenCurrent == sMain) {
-      if (calibratedY < 122) { // top components
-        if (calibratedX < 107) {
-          screenCurrent = sForecast;
-        }
-        else {
-          screenCurrent = sCO2;
-        }
-      }
-      else {
-        if (calibratedX < 107) {
-          screenCurrent = sVOC;
-        }
-        else {
-            (calibratedX < 214) ? screenCurrent = sPM25 : screenCurrent = sNOX;
-        }
-      }
+      screenCurrent = mapMainScreenTouch(calibratedX, calibratedY);
     }
     else {
       screenCurrent = sMain;
     }
-    if (screenCurrent == sNOX)
-      networkStartWiFiMgrPortal();
-    else
-      screenUpdate(screenCurrent);
+    // End of touch processing
+
+    // Update the screen to based on touch event processing
+    screenUpdate(screenCurrent);
+
+    // Save the time of our last touch input
     timeLastInputMS = millis();
   }
 
@@ -348,15 +336,20 @@ void screenUpdate(uint8_t screenCurrent)
       pixels.fill(rgb565ToNeopixelColor(getWarningColor(PM_DATA,totalPM25.getCurrent())));
       pixels.show();
       break;
+    /* -- sNOX retired in favor of the config screen
     case sNOX:
       screenNOX();
       pixels.fill(rgb565ToNeopixelColor(getWarningColor(NOX_DATA,totalNOxIndex.getCurrent())));
       pixels.show();
       break;
+    */
     case sForecast:
       screenForecast();
       pixels.fill(pixels.Color(0,0,0)); // Black
       pixels.show();
+      break;
+    case sConfig:
+      networkStartWiFiMgrPortal();
       break;
   }
 }

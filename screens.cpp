@@ -28,6 +28,8 @@
 #include "ui/fonts/Roboto_Bold_36.h"
 #include "ui/fonts/Roboto_Bold_60.h"
 
+#define TFT_GREY 0x5AEB
+
 // Shared helper function(s) and globals
 extern uint8_t networkRSSIRead();
 extern bool OWMAirPollutionRead();
@@ -57,6 +59,8 @@ void arcMeter(uint16_t, uint16_t, uint16_t, uint16_t);
 void arcGauge(uint16_t, uint16_t, uint16_t, uint16_t);
 uint16_t arcGaugeHeight(uint16_t);
 uint16_t arcGaugeWidth(uint16_t);
+void configIcon(uint16_t, uint16_t, uint32_t);
+
 // Weather forecast drawing functions
 void wxSunnyIcon(uint16_t, uint16_t, uint32_t);
 void wxCloudyIcon(uint16_t, uint16_t, uint32_t);
@@ -984,8 +988,9 @@ void arcMeter(uint16_t xcenter, uint16_t ycenter, uint16_t width, uint16_t quali
 }
 
 // Display Climatron main screen
+// Display Climatron main screen
 void screenMain() {
-  int32_t i, me, mt, mm, ws, hs, wl;
+  int32_t i, me, mt, mm, ws, hs, wl, hl, hc;
   int32_t x0, y0, w, h, mx, my;
   uint8_t warningIndex;
   uint16_t warningColor;
@@ -1001,24 +1006,42 @@ void screenMain() {
   wl = 187; // width of large panel on top row (for CO2 value)
   mt = 17;  // top edge margin
   hs = 97;  // height of small panels, which is also the height of the large panel
+  hl = 145; // height of tall current conditions panel 
+  hc = 48;  // height of config button/panel
 
   // Clear the screen
   display.fillScreen(TFT_BLACK);
 
-  // Temperature and Humidity subpanel (leftmost on the top row)
+  // Temperature and Humidity subpanel (rightmost on the top row)
   display.loadFont(Roboto_Regular_24);
   display.setTextDatum(MC_DATUM);
-  x0 = me + (ws/2);
-  y0 = mt + 36;
+  x0 = me + wl + mm + (ws/2);   // X coordinate of the center of the panel
+  y0 = mt + 36;                 // Y coordinate of the top of the panel
   display.setTextColor(TFT_WHITE,TFT_BLACK);
-  display.drawString(String((uint16_t)(totalTemperatureF.getCurrent() + .5))+"°F",x0,y0);
+  display.drawString(String((uint16_t)(totalTemperatureF.getCurrent() + .5))+"°F",x0,y0+66);
   display.setTextColor(TFT_CYAN, TFT_BLACK);
-  display.drawString(String((uint16_t)(totalHumidity.getCurrent() + .5))+"%",x0+10,y0+36);
+  display.drawString(String((uint16_t)(totalHumidity.getCurrent() + .5))+"%",x0+10,y0+93);
   // Humidity "droplet" symbol
-  display.fillSmoothCircle(x0-25,y0+35,7,TFT_CYAN,TFT_BLACK);
-  display.fillTriangle(x0-25,y0+25,x0-20,y0+30,x0-30,y0+30,TFT_CYAN);
+  display.fillSmoothCircle(x0-25,y0+92,7,TFT_CYAN,TFT_BLACK);
+  display.fillTriangle(x0-25,y0+82,x0-20,y0+87,x0-30,y0+87,TFT_CYAN);
+  // Weather icon
+  wxSunnyIcon(x0,y0-4,TFT_BLACK);
+  // Max/min temperature forecast
+  display.loadFont(Roboto_Regular_18);
+  display.setTextColor(TFT_WHITE,TFT_BLACK);
+  display.drawString("102°/42°",x0,y0+28);
+  display.drawLine(x0-16,y0+41,x0+16,y0+41,TFT_CYAN);
+  display.loadFont(Roboto_Regular_24);
   // Panel border
-  display.drawSmoothRoundRect(me,mt,8,6,ws,hs,TFT_WHITE);
+  // display.drawSmoothRoundRect(me,mt,8,6,ws,hs,TFT_WHITE);
+  display.drawSmoothRoundRect(me+wl+mm,mt,8,6,ws,hl,TFT_WHITE);
+
+  // Config button subpanel
+  display.fillRoundRect(me+wl+mm,mt+hl+mm,ws,hc,8,TFT_GREY);  // panel background
+  configIcon(x0,mt+hl+mm+(hc/2),TFT_GREY);  // Draw gear symbol
+  display.drawSmoothRoundRect(me+wl+mm,mt+hl+mm,8,6,ws,hc,TFT_WHITE);  // panel border
+
+  // Position arcGauges in the second (bottom) row given the panel sizing and layout
   
   // VOC gauge
   x0 = me;
@@ -1027,15 +1050,10 @@ void screenMain() {
   my = y0 + arcGaugeHeight(ws) + 10;
   warningIndex = vocRange(totalVOCIndex.getCurrent());
   warningColor = kWarningColor[warningIndex];
-
-  // Panel
-  display.fillRoundRect(x0,y0,ws,hs,8,warningColor);  // background
-  display.drawSmoothRoundRect(x0,y0,8,6,ws,hs,TFT_WHITE);  // border
-
-  // Gauge
-  arcGauge(mx,my,ws,warningIndex);
-
-  // Label
+  display.fillRoundRect(x0,y0,ws,hs,8,warningColor);  // Panel background
+  arcGauge(mx,my,ws,warningIndex);  // Gauge
+  display.loadFont(Roboto_Regular_24);
+  display.setTextDatum(MC_DATUM);
   if((warningIndex == 1) || (warningIndex == 0)) {
     display.setTextColor(TFT_BLACK,warningColor,true);
   }
@@ -1043,6 +1061,7 @@ void screenMain() {
     display.setTextColor(TFT_WHITE,warningColor,true);
   }
   display.drawString("VOC",mx,my+14);
+  display.drawSmoothRoundRect(x0,y0,8,6,ws,hs,TFT_WHITE);  // Panel border
 
   // PM2.5 gauge
   // y0 and my don't change (all in the same horizontal row)
@@ -1052,6 +1071,7 @@ void screenMain() {
   warningColor = kWarningColor[warningIndex];
   display.fillRoundRect(x0,y0,ws,hs,8,warningColor);  // Panel background
   arcGauge(mx,my,ws,warningIndex);  // Gauge
+  display.loadFont(Roboto_Regular_24);
   if((warningIndex == 1) || (warningIndex == 0)) {
     display.setTextColor(TFT_BLACK,warningColor,true);
   }
@@ -1061,31 +1081,36 @@ void screenMain() {
   display.drawString("PM25",mx,my+14);
   display.drawSmoothRoundRect(x0,y0,8,6,ws,hs,TFT_WHITE);
 
+  /*
+  **  OMITTING THE NOX GAUGE
   // NOX gauge
   // y0 and my don't change (all in the same horizontal row)
   x0 = me + (2*ws) + (2*mm);
   mx = x0 + (ws/2);
-  // warningIndex = noxRange(totalNOxIndex.getCurrent());
-  // warningColor = kWarningColor[warningIndex];
-  // display.fillRoundRect(x0,y0,ws,hs,8,warningColor);  // Panel background
-  // arcGauge(mx,my,ws,warningIndex);  // Gauge
-  // if((warningIndex == 1) || (warningIndex == 0)) {
-  //   display.setTextColor(TFT_BLACK,warningColor,true);
-  // }
-  // else {
-  //   display.setTextColor(TFT_WHITE,warningColor,true);
-  // }
-  display.drawString("Config",mx,my+14);
+  warningIndex = noxRange(totalNOxIndex.getCurrent());
+  warningColor = kWarningColor[warningIndex];
+  display.fillRoundRect(x0,y0,ws,hs,8,warningColor);  // Panel background
+  arcGauge(mx,my,ws,warningIndex);  // Gauge
+  display.loadFont(Roboto_Regular_24);
+  if((warningIndex == 1) || (warningIndex == 0)) {
+    display.setTextColor(TFT_BLACK,warningColor,true);
+  }
+  else {
+    display.setTextColor(TFT_WHITE,warningColor,true);
+  }
+  display.drawString("NOX",mx,my+14);
   display.drawSmoothRoundRect(x0,y0,8,6,ws,hs,TFT_WHITE);
+  */
 
-  // Now the wide CO2 panel on the right side of the top row
+  // Now the wide CO2 panel on the left side of the top row
   warningIndex = co2Range(totalCO2.getCurrent());
   warningColor = kWarningColor[warningIndex];
 
   // First draw the CO2 subpanel's quality scale. The dimensions of each element
   // are hand-calculated based on the width of the subpanel, which for this layout
   // works out to be (46x18)
-  x0 = me + ws + mm + 1;
+  // x0 = me + ws + mm + 1;
+  x0 = me + 1;
   y0 = mt + hs - 20;  // panel height of 18 + 2 pixels of panel border thickness
   display.fillRect(x0,y0,46,18,kWarningColor[0]);
   display.fillRect(x0+46,y0,46,18,kWarningColor[1]);
@@ -1112,6 +1137,7 @@ void screenMain() {
   mx = x0 + (warningIndex * 46);  // Simulate quality value placement for CO2
   display.fillSmoothRoundRect(mx,y0-4,46,24,12,warningColor);
   display.loadFont(Roboto_Regular_18);
+  display.setTextDatum(MC_DATUM);
   // Display CO2 values consistent with the quality zone
   if((warningIndex == 1) || (warningIndex == 0)) {
     display.setTextColor(TFT_BLACK,warningColor,true);
@@ -1122,7 +1148,8 @@ void screenMain() {
   display.drawString(String((uint16_t)(totalCO2.getCurrent()+0.5)),mx+23,y0+8);
 
   // And the panel's label with quality string
-  x0 = me + ws + mm + 44;
+  // x0 = me + ws + mm + 44;
+  x0 = me + 44;
   y0 = mt + 16;
   display.loadFont(Roboto_Regular_24);
   display.setTextColor(TFT_WHITE,TFT_BLACK,true);
@@ -1132,9 +1159,9 @@ void screenMain() {
   display.drawString(kWarningLabel[warningIndex],x0+62,y0);
 
   // And then the CO2 subpanel's border last so it overlays everything.
-  display.drawSmoothRoundRect(me+ws+mm,mt,8,6,wl,hs,TFT_WHITE);
+  // display.drawSmoothRoundRect(me+ws+mm,mt,8,6,wl,hs,TFT_WHITE);
+  display.drawSmoothRoundRect(me,mt,8,6,wl,hs,TFT_WHITE);
 
-  debugMessage("screenMain() end",1);
 }
 
 // Draw a wedge-shaped "arc gauge" that can be used to indicate the current quality of 
@@ -1311,6 +1338,19 @@ void screenForecast() {
   debugMessage("screenForecast() end",1);
 }
 
+void configIcon(uint16_t x0, uint16_t y0, uint32_t bgcolor) {
+  display.drawWideLine(x0,y0-8,x0,y0-10,4,TFT_WHITE,bgcolor);
+  display.drawWideLine(x0,y0+8,x0,y0+10,4,TFT_WHITE,bgcolor);
+  display.drawWideLine(x0+8,y0,x0+10,y0,4,TFT_WHITE,bgcolor);
+  display.drawWideLine(x0-8,y0,x0-10,y0,4,TFT_WHITE,bgcolor);
+  display.drawWideLine(x0+5,y0+5,x0+7,y0+7,4,TFT_WHITE,bgcolor);
+  display.drawWideLine(x0-5,y0+5,x0-7,y0+7,4,TFT_WHITE,bgcolor);
+  display.drawWideLine(x0+5,y0-5,x0+7,y0-7,4,TFT_WHITE,bgcolor);
+  display.drawWideLine(x0-5,y0-5,x0-7,y0-7,4,TFT_WHITE,bgcolor);
+  display.fillSmoothCircle(x0,y0,7,TFT_WHITE,TFT_WHITE);  // Math says r=8 but r=7 hack offsets smoothing artifacts
+  display.fillSmoothCircle(x0,y0,3,bgcolor,TFT_WHITE);
+}
+
 // Draw the weather condition icon for "sunny".
 void wxSunnyIcon(uint16_t x0, uint16_t y0, uint32_t bgcolor) {
   display.fillSmoothCircle(x0,y0,8,TFT_ORANGE,TFT_TODAYBG);
@@ -1409,4 +1449,36 @@ void wxHumidity(uint16_t humidity, uint16_t x0, uint16_t y0, uint32_t bgcolor) {
   display.setTextDatum(MC_DATUM);
   display.setTextColor(TFT_WHITE,bgcolor,true);
   display.drawString(String(humidity),x0,y0+2);
+}
+
+enum screenNames mapMainScreenTouch(uint16_t calibratedX, uint16_t calibratedY) {
+  if(calibratedX <= 194) { // Left section of screen
+    if(calibratedY < 104) {
+      // Large CO2 subpanel on top row
+      Serial.println("Touch: CO2 subpanel");
+      return(sCO2);
+    }
+    else {
+      // Bottom half, which gauge?
+      if(calibratedX < 93) {
+        Serial.println("Touch: VOC subpanel");
+        return(sVOC);
+      }
+      else {
+        Serial.println("Touch: PM2.5 subpanel");
+        return(sPM25);
+      }
+    }
+  }
+  else {
+    // Right section of screen
+    if(calibratedY <= 152) {
+      Serial.println("Touch: Current conditions subpanel");
+      return(sForecast);
+    }
+    else {
+      Serial.println("Touch: Config subpanel");
+      return(sConfig);
+    }
+  }
 }
