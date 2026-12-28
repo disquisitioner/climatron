@@ -10,88 +10,82 @@
 // Only compile if InfluxDB enabled
 #ifdef INFLUX
   #include "Arduino.h"
-  #include <InfluxDbClient.h>
-  #include "climatron.h"  // overall header info for Powered Air Quality
+  #include <HTTPClient.h>
+  #include "climatron.h"  // Climatron main header
   #include "secrets.h"              // private credentials for network, MQTT, weather provider
   #include "data.h"                 // Overall data and metadata naming scheme
 
   // Shared helper function
   extern void debugMessage(String messageText, uint8_t messageLevel);
 
-  // Post data to Influx DB using the connection established during setup
+
+  // Line protocol also requires escaping equals signs in tag values.
+  static String escapeInfluxName(const String& value, bool tag)
+  {
+    String escaped;
+    for (size_t i = 0; i < value.length(); i++) {
+      const char c = value[i];
+      if (c == ' ' || c == ',' || c == '\\' || (tag && c == '=')) {
+        escaped += '\\';
+      }
+      escaped += c;
+    }
+    return escaped;
+  }
+
   boolean post_influx(float temperatureF, float humidity, uint16_t co2, float pm25, float vocIndex, float noxIndex, uint8_t rssi)
   {
-    bool success = false;
+    String serverURL = "http://" + influxdbConfig.host + ":" + influxdbConfig.port +
+      "/api/v2/write?org=" + influxdbConfig.org +
+      "&bucket=" + influxdbConfig.bucket;
 
-    // InfluxDB client instance
-    String influxURL = "http://" + influxdbConfig.host + ":" + influxdbConfig.port;
-    InfluxDBClient dbclient(influxURL, influxdbConfig.org, influxdbConfig.bucket, influxKey);
+    String tags;
+    tags.reserve(160);
+    tags += "," TAG_KEY_DEVICE "=" + escapeInfluxName(hardwareDeviceType, true);
+    tags += "," TAG_KEY_SITE "=" + escapeInfluxName(endpointPath.site, true);
+    tags += "," TAG_KEY_LOCATION "=" + escapeInfluxName(endpointPath.location, true);
+    tags += "," TAG_KEY_ROOM "=" + escapeInfluxName(endpointPath.room, true);
+    tags += "," TAG_KEY_DEVICE_ID "=" + escapeInfluxName(endpointPath.deviceID, true);
 
-    // InfluxDB Data point, binds to InfluxDB 'measurement' to use for data. See config.h for value used
-    Point dbenvdata(influxdbConfig.envMeasurement);
-    Point dbdevdata(influxdbConfig.devMeasurement);
-    
-    // Add constant Influx data point tags - only do once, will be added to all individual data points
-    // Modify if required to reflect your InfluxDB data model (and set values in config.h)
-    // First for environmental data
-    dbenvdata.addTag(TAG_KEY_DEVICE, hardwareDeviceType);
-    dbenvdata.addTag(TAG_KEY_SITE, endpointPath.site);
-    dbenvdata.addTag(TAG_KEY_LOCATION, endpointPath.location);
-    dbenvdata.addTag(TAG_KEY_ROOM, endpointPath.room);
-    dbenvdata.addTag(TAG_KEY_DEVICE_ID, endpointPath.deviceID);
-    // And again for device data
-    dbdevdata.addTag(TAG_KEY_DEVICE, hardwareDeviceType);
-    dbdevdata.addTag(TAG_KEY_SITE, endpointPath.site);
-    dbdevdata.addTag(TAG_KEY_LOCATION, endpointPath.location);
-    dbdevdata.addTag(TAG_KEY_ROOM, endpointPath.room);
-    dbdevdata.addTag(TAG_KEY_DEVICE_ID, endpointPath.deviceID);
+    // Send both measurements in one request. InfluxDB assigns the timestamps.
+    String requestBody;
+    requestBody.reserve(512);
+    requestBody += escapeInfluxName(influxdbConfig.envMeasurement, false);
+    requestBody += tags;
+    requestBody += " " VALUE_KEY_CO2 "=" + String(co2) + "i";
+    if (isfinite(pm25)) requestBody += "," VALUE_KEY_PM25 "=" + String(pm25);
+    if (isfinite(temperatureF)) requestBody += "," VALUE_KEY_TEMPERATURE "=" + String(temperatureF);
+    if (isfinite(humidity)) requestBody += "," VALUE_KEY_HUMIDITY "=" + String(humidity);
+    if (isfinite(vocIndex)) requestBody += "," VALUE_KEY_VOC "=" + String(vocIndex);
+    if (isfinite(noxIndex)) requestBody += "," VALUE_KEY_NOX "=" + String(noxIndex);
+    requestBody += '\n';
+    requestBody += escapeInfluxName(influxdbConfig.devMeasurement, false);
+    requestBody += tags;
+    requestBody += " " VALUE_KEY_RSSI "=" + String(rssi) + "i";
 
-    uint32_t timeInfluxConnectStart = millis();
-    while ((!dbclient.validateConnection()) && ((millis() - timeInfluxConnectStart) < timeConnectTimeoutSeconds*1000)) {
-      delay(100);
+    HTTPClient http;
+    if (!http.begin(serverURL)) {
+      debugMessage("InfluxDB HTTP initialization failed", 1);
+      return false;
     }
 
-    if (dbclient.validateConnection()) {
-      // Connected, so store sensor values into timeseries data points
-      debugMessage(String("Connected to InfluxDB: ") + dbclient.getServerUrl(),2);
+    http.setConnectTimeout(timeConnectTimeoutSeconds * 1000);
+    http.setTimeout(timeConnectTimeoutSeconds * 1000);
+    http.addHeader("Authorization", "Token " + influxKey);
+    http.addHeader("Content-Type", "text/plain; charset=utf-8");
+    http.addHeader("Accept", "application/json");
 
-      dbenvdata.clearFields();
-      // Report sensor readings
-      dbenvdata.addField(VALUE_KEY_PM25, pm25);
-      dbenvdata.addField(VALUE_KEY_TEMPERATURE, temperatureF);
-      dbenvdata.addField(VALUE_KEY_HUMIDITY, humidity);
-      dbenvdata.addField(VALUE_KEY_VOC, vocIndex);
-      dbenvdata.addField(VALUE_KEY_CO2, co2);
-      dbenvdata.addField(VALUE_KEY_NOX, noxIndex);
-      // Write point to InfluxDB host
-      if (dbclient.writePoint(dbenvdata)) {
-        debugMessage(String("InfluxDB environment update success"), 1);
-        debugMessage(String("Return message: ") + dbclient.pointToLineProtocol(dbenvdata), 2);
-        success = true;
-      }
-      else { 
-        debugMessage(String("InfluxDB environment update failed"), 1);
-        debugMessage(String("InfluxDB environment update error msg: ") + dbclient.getLastErrorMessage(), 2);
-      }
-      // Now store device information 
-      dbdevdata.clearFields();
-      // Report device readings
-      dbdevdata.addField(VALUE_KEY_RSSI, rssi);
-      // Write point via connection to InfluxDB host
-      if (dbclient.writePoint(dbdevdata)) {
-        debugMessage(String("InfluxDB device update success"), 1);
-        debugMessage(String("Return message: ") + dbclient.pointToLineProtocol(dbdevdata), 2);
-        success = true;
-      }
-      else {
-        debugMessage(String("InfluxDB device update failed"), 1);
-        debugMessage(String("InfluxDB device update update error msg: ") + dbclient.getLastErrorMessage(), 2);
-      }
-      dbclient.flushBuffer();  // Clear pending writes
+    int httpCode = http.POST(requestBody);
+    if (httpCode == HTTP_CODE_NO_CONTENT) {
+      debugMessage("InfluxDB update successful", 1);
+    }
+    else if (httpCode <= 0) {
+      debugMessage("InfluxDB connection issue: " + String(HTTPClient::errorToString(httpCode)), 1);
     }
     else {
-      debugMessage("Could not connect to influxdb server",1);
+      debugMessage("InfluxDB issue, HTTP code: " + String(httpCode) + ", response: " + http.getString(), 1);
     }
-    return (success);
+    http.end();
+    return httpCode == HTTP_CODE_NO_CONTENT;
   }
 #endif
