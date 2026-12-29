@@ -1401,7 +1401,7 @@ void OWMForecastSimulate()
  */
 bool OWMForecastRead()
 {
-  debugMessage(String("OWMAirForecastRead() start"), 1);
+  debugMessage(String("OWMForecastRead() start"), 1);
 
   #if HARDWARE_SIMULATE
     OWMForecastSimulate();
@@ -1412,9 +1412,12 @@ bool OWMForecastRead()
     // is it time for new OWM data?
     if (millis() - timeLastOWMUpdateMS > kTimeOWMRenewMS) {
 
-      // attemot to reconnect to WiFi if needed
+      // attempt to reconnect to WiFi if needed
       if (WiFi.status() != WL_CONNECTED) {
         WiFi.reconnect();
+        if (WiFi.status() != WL_CONNECTED) {
+          debugMessage("WiFi reconnect failed!",1);
+        }
       }
 
       // Attempt to connect to OWM service for 3-hour forecast data
@@ -1432,11 +1435,11 @@ bool OWMForecastRead()
       // Successfully connected, see if forecast data was returned
       uint16_t httpResponseCode = http.GET();
       if(httpResponseCode != HTTP_CODE_OK) {
-        debugMessage(String("OWM Forecast HTTP GET error: ") + HTTPClient::errorToString(httpResponseCode),1);
+        debugMessage(String("OWM Forecast HTTP GET error #") + httpResponseCode + String(": ") + HTTPClient::errorToString(httpResponseCode),1);
+        debugMessage(String("Request:") + serverPath,1);
         http.end();
         return false;
       }
-
       // Obtain the HTTP GET result payload and convert to a JSON doc
       JsonDocument doc;
       DeserializationError error = deserializeJson(doc,http.getStream());
@@ -1501,10 +1504,13 @@ bool OWMForecastRead()
           owmSiteForecast.forecastData[forecastday].count    = fcstTemperatureF.getCount();
           owmSiteForecast.forecastData[forecastday].wday     = today-1;
 
-          //Reset things for the new day, including clearing min/max/avg accumulation
+          //Reset things for the new day, including clearing min/max/avg accumulation.  In
+          // the process make sure we only accumulate five days of forecast info
+          forecastday++;
+          if(forecastday >= 5) break; // end processing of 3 hour forecasts
+          // Otherwise reset for the new day
           today = wd;
           condflags = 0;
-          forecastday++;
           fcstTemperatureF.clear();
           fcstHumidity.clear();
         }
@@ -1529,22 +1535,25 @@ bool OWMForecastRead()
           condflags |= WX_SNOWY;
         }
       }  
-      // Summarize what we have for the last day
-      // Retain daily forecast elements in the global data structure ***
-      owmSiteForecast.forecastData[forecastday].maxTempF = fcstTemperatureF.getMax();
-      owmSiteForecast.forecastData[forecastday].minTempF = fcstTemperatureF.getMin();
-      owmSiteForecast.forecastData[forecastday].humidity = fcstHumidity.getAverage();
-      owmSiteForecast.forecastData[forecastday].wxFcst   = forecastMap[condflags];
-      owmSiteForecast.forecastData[forecastday].count    = fcstTemperatureF.getCount();
-      owmSiteForecast.forecastData[forecastday].wday     = today-1;
+      // If we don't already have five days of forecast, process what we have for the last day
+      // as day 5. Retain daily forecast elements in the global data structure 
+      if(forecastday < 5) {
+        debugMessage(String("OWMForecastRead processing partial forecast for final day #") + forecastday,2);
+        owmSiteForecast.forecastData[forecastday].maxTempF = fcstTemperatureF.getMax();
+        owmSiteForecast.forecastData[forecastday].minTempF = fcstTemperatureF.getMin();
+        owmSiteForecast.forecastData[forecastday].humidity = fcstHumidity.getAverage();
+        owmSiteForecast.forecastData[forecastday].wxFcst   = forecastMap[condflags];
+        owmSiteForecast.forecastData[forecastday].count    = fcstTemperatureF.getCount();
+        owmSiteForecast.forecastData[forecastday].wday     = today-1;
+      }
 
       timeLastOWMUpdateMS = millis();
-      debugMessage(String("OWMAirForecastRead() end"),1);
+      debugMessage(String("OWMForecastRead() end"),1);
       return true;
     }
   #endif
 
-  debugMessage(String("OWMAirForecastRead() end without update"), 1);
+  debugMessage(String("OWMForecastRead() end without update"), 1);
   return true;
 }
 

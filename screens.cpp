@@ -997,6 +997,12 @@ void screenMain() {
 
   debugMessage("screenMain() start",1);
 
+  // Update OWM forecast data if appropriate
+  if(!OWMForecastRead()) {
+    // Failed to fetch forecast from OWM. 
+    debugMessage("OWM Forecast - fetch failed!",1); 
+    //TODO: What else to do here??  Display question mark??
+  }
   // Panel sizing for a 320x240 display. Important to have all these be integer values
   // but also fill up the screen.  Any unallocated pixels will be at the right and bottom
   // edges.
@@ -1024,12 +1030,34 @@ void screenMain() {
   // Humidity "droplet" symbol
   display.fillSmoothCircle(x0-25,y0+92,7,TFT_CYAN,TFT_BLACK);
   display.fillTriangle(x0-25,y0+82,x0-20,y0+87,x0-30,y0+87,TFT_CYAN);
-  // Weather icon
-  wxSunnyIcon(x0,y0-4,TFT_BLACK);
-  // Max/min temperature forecast
+  // Weather Forecast area -- display current conditions with max/min temperature
+  // Draw appropriate weather condidtion icon
+  switch(owmSiteForecast.forecastData[0].wxFcst) {
+    case FCST_NONE:
+      // TODO: How to handle?  Ignore? Question mark??
+      break;
+    case FCST_CLEAR:
+      wxSunnyIcon(x0,y0-4,TFT_BLACK);
+      break;
+    case FCST_CLOUDY:
+      wxCloudyIcon(x0,y0-4,TFT_BLACK);
+      break;
+    case FCST_PTCLOUDY:
+      wxPartlyCloudyIcon(x0,y0-4,TFT_BLACK);
+      break;
+    case FCST_RAIN:
+      wxRainyIcon(x0,y0-4,TFT_BLACK);
+      break;
+    case FCST_SNOW:
+      wxSnowIcon(x0,y0-4,TFT_BLACK);
+      break;    
+  }
+  // Display max/min temperature forecast
   display.loadFont(Roboto_Regular_18);
   display.setTextColor(TFT_WHITE,TFT_BLACK);
-  display.drawString("102°/42°",x0,y0+28);
+  String smaxminf = String(owmSiteForecast.forecastData[i].maxTempF,0) + "°/" +
+    String(owmSiteForecast.forecastData[i].minTempF,0) + "°";
+  display.drawString(smaxminf,x0,y0+28);
   display.drawLine(x0-16,y0+41,x0+16,y0+41,TFT_CYAN);
   display.loadFont(Roboto_Regular_24);
   // Panel border
