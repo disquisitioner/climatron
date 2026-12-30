@@ -39,7 +39,7 @@
 
     // Send both measurements in one request. InfluxDB assigns the timestamps.
     String requestBody;
-    requestBody += escapeInfluxName(influxdbConfig.envMeasurement, false);
+    requestBody += influxdbConfig.envMeasurement;
     requestBody += tags;
     requestBody += " " VALUE_KEY_CO2 "=" + String(co2) + "i";
     if (isfinite(pm25)) requestBody += "," VALUE_KEY_PM25 "=" + String(pm25);
