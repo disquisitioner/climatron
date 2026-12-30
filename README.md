@@ -43,7 +43,6 @@ Optional endpoint services can be enabled to support MQTT, Home Assistant, Influ
 
 * [PubSubClient](https://github.com/knolleary/pubsubclient) by Nick O'Leary, available via the Arduino Library Manager (for MQTT and Home Assisatant)
 * [ThingSpeak](https://github.com/mathworks/thingspeak-arduino) by MathWorks, available via the Arduino Library Manager
-* [InfluxDB](https://github.com/tobiasschuerg/InfluxDB-Client-for-Arduino) by Tobias Schürg, available via the Arduino Library Manager
 
 #### Software Installation
 Step 1: Ensure all of the libraries listed above are installed in your Arduino Libraries directory.

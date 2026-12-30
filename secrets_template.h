@@ -26,7 +26,8 @@
 // const String kDefaultMQTTPassword = "password";  // if needed by MQTT broker
 
 // Configuration Step 5: If needed, set default Influxdb connection parameters
-// be used if the user doesn't enter then in the configuration AP portal.
+// to be used if the user doesn't enter then in the configuration AP portal.
+// Make sure these are only alphanumeric, _ and -
 // 	const String kDefaultInfluxAddress = "192.168.1.1"; // influxdb IP address
 // 	const String kDefaultInfluxPort = "8086";	// influxdb port associated with IP address
 // 	const String kDefaultInfluxOrg = "key_value";		// influxdb organization name
