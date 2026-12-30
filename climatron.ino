@@ -668,23 +668,26 @@ void networkWiFiManagerBuildParameters()
 
   pDeviceLatitude = new WiFiManagerParameter(
     "deviceLatitude",
-    "What is the latitude where this device is located?",
+    "Latitude (°) — negative for south",
     wfmLatitudeStr,
-    16
+    16,
+    "type='number' min='-90' max='90' step='0.00001' required"
   );
 
   pDeviceLongitude = new WiFiManagerParameter(
     "deviceLongitude",
-    "What is the longitude where this device is located?",
+    "Longitude (°) — negative for west",
     wfmLongitudeStr,
-    16
+    16,
+    "type='number' min='-180' max='180' step='0.00001' required"
   );
 
   pDeviceAltitude = new WiFiManagerParameter(
     "deviceAltitude",
-    "What is the altitude where this device is located?",
+    "Altitude (m above sea level)",
     wfmAltitudeStr,
-    sizeof(wfmAltitudeStr)
+    sizeof(wfmAltitudeStr),
+    "type='number' min='0' max='3000' step='1' required"
   );
 
   pDeviceID = new WiFiManagerParameter(
@@ -746,7 +749,8 @@ void networkWiFiManagerBuildParameters()
     "mqttPort",
     "MQTT broker port",
     wfmMqttPortStr,
-    sizeof(wfmMqttPortStr)
+    sizeof(wfmMqttPortStr),
+    "type='number' min='1' max='65535' step='1' required"
   );
 
   pMqttUser = new WiFiManagerParameter(
@@ -788,7 +792,8 @@ void networkWiFiManagerBuildParameters()
     "influxPort",
     "influxdb server port",
     wfmInfluxPortStr,
-    sizeof(wfmInfluxPortStr)
+    sizeof(wfmInfluxPortStr),
+    "type='number' min='1' max='65535' step='1' required"
   );
 
   pInfluxOrg = new WiFiManagerParameter(
@@ -1702,6 +1707,7 @@ bool sensorSEN6xInit()
     uint8_t padding;
     bool dataReady;
     uint16_t currentAltitude;
+    // check to see if the sensor is active?
     for (uint8_t attempt = 0; attempt < 2; attempt++) {
       // A successful reply identifies measurement mode even without fresh data.
       measuring = (airQualitySensor.getDataReady(padding, dataReady) == 0);
@@ -1719,6 +1725,7 @@ bool sensorSEN6xInit()
         delay(1000); // give the sensor time to power up
       }
       else {
+        // we can't communicate with the sensor
         debugMessage("sensorSEN6xInit(): could not determine sensor mode",1);
         errorToString(error, errorMessage, sizeof errorMessage);
         debugMessage(errorMessage,1);
@@ -1727,6 +1734,7 @@ bool sensorSEN6xInit()
     }
 
     if (measuring) {
+      // sensor is active so we need to stop it to set altitude
       error = airQualitySensor.stopMeasurement();
       if (error != 0) {
         debugMessage("sensorSEN6xInit(): error msg from stopMeasurement() is",1);

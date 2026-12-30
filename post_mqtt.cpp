@@ -3,15 +3,15 @@
   Description:    MQTT endpoint support functions
 */
 
-#include "config.h"               // hardware and internet configuration parameters
+#include "config.h"           // hardware and internet configuration parameters
 
 // only compile if MQTT enabled
 #ifdef MQTT
   #include "Arduino.h"
-  #include "climatron.h"  // overall header info for Powered Air Quality
-  #include "secrets.h"              // private credentials for network, MQTT, weather provider
-  #include <PubSubClient.h>
-  #include <ArduinoJson.h>
+  #include "climatron.h"      // Climatron core data structures
+  #include "secrets.h"        // private credentials for network, MQTT, weather provider
+  #include <PubSubClient.h>   // https://github.com/knollery/pubsubclient, MQTT broker library
+  #include <ArduinoJson.h>    // https://github.com/bblanchon/ArduinoJson, used by OWM retrieval routines
 
   extern PubSubClient mqtt;
 
