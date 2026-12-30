@@ -44,7 +44,7 @@ const String kOWMForecastPath = "forecast?";
 const String OWMPollutionLabel[5] = {"Good", "Fair", "Moderate", "Poor", "Very Poor"};
 
 // UI
-enum screenNames {sMain, sCO2, sPM25, sVOC, sNOX, sForecast};
+enum screenNames {sMain, sCO2, sPM25, sVOC, sConfig, sForecast};
 
 // screen layout assists in pixels
 constexpr uint8_t kXMargins = 5;
