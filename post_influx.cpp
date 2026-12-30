@@ -1,13 +1,10 @@
 /*
   Project:      Climatron - Your personal air quality monitoring robot
-  Description:  Write sensor data to InfluxDB
-
-  See README.md for target information and revision history
+  Description:  Write sensor data to InfluxDB (https://www.influxdata.com/)
 */
 
 #include "config.h"         // hardware and internet configuration parameters
 
-// Only compile if InfluxDB enabled
 #ifdef INFLUX
   #include "Arduino.h"
   #include <HTTPClient.h>
@@ -18,11 +15,20 @@
   // Shared helper function
   extern void debugMessage(String messageText, uint8_t messageLevel);
 
-  boolean post_influx(float temperatureF, float humidity, uint16_t co2, float pm25, float vocIndex, float noxIndex, uint8_t rssi)
-  {
+  bool post_influx(float temperatureF, float humidity, uint16_t co2, float pm25, float vocIndex, float noxIndex, uint8_t rssi){
     String serverURL = "http://" + influxdbConfig.host + ":" + influxdbConfig.port +
       "/api/v2/write?org=" + influxdbConfig.org +
       "&bucket=" + influxdbConfig.bucket;
+
+    HTTPClient http;
+    if (!http.begin(serverURL)) {
+      debugMessage("InfluxDB HTTP initialization failed", 1);
+      return false;
+    }
+
+    http.addHeader("Authorization", "Token " + influxKey);
+    http.addHeader("Content-Type", "text/plain; charset=utf-8");
+    http.addHeader("Accept", "application/json");
 
     String tags;
     tags += "," TAG_KEY_DEVICE    "=" + hardwareDeviceType;
@@ -45,18 +51,6 @@
     requestBody += influxdbConfig.devMeasurement;
     requestBody += tags;
     requestBody += " " VALUE_KEY_RSSI "=" + String(rssi) + "i";
-
-    HTTPClient http;
-    if (!http.begin(serverURL)) {
-      debugMessage("InfluxDB HTTP initialization failed", 1);
-      return false;
-    }
-
-    http.setConnectTimeout(timeConnectTimeoutSeconds * 1000);
-    http.setTimeout(timeConnectTimeoutSeconds * 1000);
-    http.addHeader("Authorization", "Token " + influxKey);
-    http.addHeader("Content-Type", "text/plain; charset=utf-8");
-    http.addHeader("Accept", "application/json");
 
     int httpCode = http.POST(requestBody);
     if (httpCode == HTTP_CODE_NO_CONTENT) {

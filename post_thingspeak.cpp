@@ -14,13 +14,11 @@
   // Shared helper function(s)
   extern void debugMessage(String messageText, uint8_t messageLevel);
 
-  bool post_thingspeak(float pm25, float co2, float temperatureF, float humidity, float voc, float nox, float aqi) {  
-    
-    HTTPClient http;
-
+  bool post_thingspeak(float pm25, float co2, float temperatureF, float humidity, float voc, float nox, float aqi) {
     // explicitly use unencrypted HTTP on port 80
     const char* serverURL = "http://api.thingspeak.com/update";
 
+    HTTPClient http;
     if (!http.begin(serverURL)) {
         debugMessage("ThingSpeak HTTP initialization failed", 1);
         return false;
@@ -28,14 +26,13 @@
 
     http.addHeader("Content-Type","application/x-www-form-urlencoded");
 
-    String requestBody;
-    requestBody.reserve(512);
-
     // Generate a string from site configuration data to include as the ThingSpeak STATUS field,
     // helping identify devices based on where they're installed.  ("%2F" is a URL encoded "/")
     String status = endpointPath.site + "%2F" + endpointPath.location + "%2F" + endpointPath.room +
       "%2F" + hardwareDeviceType + "%2F" + endpointPath.deviceID;
 
+    String requestBody;
+    requestBody.reserve(512);
     requestBody =
       "api_key=" + String(THINGS_APIKEY) +
       "&field1=" + String(pm25) +
