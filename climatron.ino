@@ -1390,11 +1390,11 @@ bool OWMForecastRead()
       // Attempt to connect to OWM service for 3-hour forecast data
 
       // http://api.openweathermap.org/data/2.5/forecast?lat={lat}&lon={lon}&appid={API key}
-      static String serverPath = kOWMServer + kOWMForecastPath + 
+      static String serverURL = kOWMServer + kOWMForecastPath + 
         "lat=" + hardwareData.latitude + "&lon=" + hardwareData.longitude + "&units=imperial&APPID=" + OWMKey;
 
       HTTPClient http;
-      if(!http.begin(serverPath)) {
+      if(!http.begin(serverURL)) {
         debugMessage("OWM Forecast URL malformed or HTTP client didn't initialize",1);
         return false;
       }
@@ -1588,11 +1588,11 @@ bool OWMAirPollutionRead()
       }
 
     // http://api.openweathermap.org/data/2.5/air_pollution?lat={lat}&lon={lon}&appid={API key}
-    static String serverPath = kOWMServer + kOWMAQMPath +
+    static String serverURL = kOWMServer + kOWMAQMPath +
      "lat=" + hardwareData.latitude + "&lon=" + hardwareData.longitude + "&APPID=" + OWMKey;
 
       HTTPClient http;
-      if (!http.begin(serverPath)) {
+      if (!http.begin(serverURL)) {
         debugMessage("OWM AirPollution URL malformed or HTTP client didn't initialize",1);
         return false;
       }
